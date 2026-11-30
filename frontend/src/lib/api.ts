@@ -25,9 +25,11 @@ export type Task = {
   title: string;
   goal: string;
   status: string;
+  plan?: Record<string, unknown> | null;
   result: Record<string, unknown> | null;
   error: string | null;
   created_at: string;
+  started_at?: string | null;
   finished_at: string | null;
 };
 
@@ -39,13 +41,36 @@ export type Agent = {
   enabled: boolean;
 };
 
+export type AgentConfig = {
+  id: string;
+  agent_id: string;
+  model_provider: string;
+  model_name: string;
+  model_params: Record<string, unknown>;
+  tool_permissions: string[];
+  prompt_overrides: Record<string, unknown>;
+  version: number;
+};
+
 export type Subtask = {
   id: string;
   name: string;
   status: string;
   priority: number;
+  depends_on?: unknown[];
   input: Record<string, unknown>;
   output: Record<string, unknown> | null;
+  retry_count?: number;
+};
+
+export type AgentRun = {
+  id: string;
+  task_id: string;
+  agent_id: string;
+  status: string;
+  metrics: Record<string, unknown>;
+  error: string | null;
+  created_at: string;
 };
 
 export type MemoryItem = {
@@ -155,6 +180,12 @@ export type ToolItem = {
   enabled: boolean;
 };
 
+export type Organization = {
+  id: string;
+  name: string;
+  slug: string;
+};
+
 type TokenBundle = { access_token: string; user: User };
 
 function authHeaders(token?: string | null): HeadersInit {
@@ -204,6 +235,22 @@ export const api = {
   me(token: string) {
     return request<User>("/auth/me", { headers: authHeaders(token) });
   },
+  getOrganization(token: string) {
+    return request<Organization>("/organizations/me", { headers: authHeaders(token) });
+  },
+  listUsers(token: string) {
+    return request<User[]>("/users", { headers: authHeaders(token) });
+  },
+  createUser(
+    token: string,
+    body: { email: string; password: string; display_name: string; role: string },
+  ) {
+    return request<User>("/users", {
+      method: "POST",
+      headers: authHeaders(token),
+      body: JSON.stringify(body),
+    });
+  },
   listProjects(token: string) {
     return request<Project[]>("/projects", { headers: authHeaders(token) });
   },
@@ -214,9 +261,15 @@ export const api = {
       body: JSON.stringify(body),
     });
   },
-  listTasks(token: string, projectId?: string) {
-    const q = projectId ? `?project_id=${projectId}` : "";
-    return request<Task[]>(`/tasks${q}`, { headers: authHeaders(token) });
+  listTasks(token: string, projectId?: string, status?: string) {
+    const sp = new URLSearchParams();
+    if (projectId) sp.set("project_id", projectId);
+    if (status) sp.set("status", status);
+    const q = sp.toString();
+    return request<Task[]>(`/tasks${q ? `?${q}` : ""}`, { headers: authHeaders(token) });
+  },
+  getTask(token: string, taskId: string) {
+    return request<Task>(`/tasks/${taskId}`, { headers: authHeaders(token) });
   },
   createTask(
     token: string,
@@ -242,6 +295,43 @@ export const api = {
       body: JSON.stringify({ locale: "zh-CN", resume: false }),
     });
   },
+  cancelTask(token: string, taskId: string) {
+    return request<Task>(`/tasks/${taskId}/cancel`, {
+      method: "POST",
+      headers: authHeaders(token),
+    });
+  },
+  listSubtasks(token: string, taskId: string) {
+    return request<Subtask[]>(`/tasks/${taskId}/subtasks`, { headers: authHeaders(token) });
+  },
+  listRuns(token: string, taskId: string) {
+    return request<AgentRun[]>(`/tasks/${taskId}/runs`, { headers: authHeaders(token) });
+  },
+  listAgents(token: string) {
+    return request<Agent[]>("/agents", { headers: authHeaders(token) });
+  },
+  updateAgent(token: string, agentId: string, body: { name?: string; enabled?: boolean; status?: string }) {
+    return request<Agent>(`/agents/${agentId}`, {
+      method: "PATCH",
+      headers: authHeaders(token),
+      body: JSON.stringify(body),
+    });
+  },
+  listAgentConfigs(token: string, agentId: string) {
+    return request<AgentConfig[]>(`/agents/${agentId}/configs`, { headers: authHeaders(token) });
+  },
+  updateAgentConfig(
+    token: string,
+    agentId: string,
+    configId: string,
+    body: Partial<Pick<AgentConfig, "model_provider" | "model_name" | "tool_permissions" | "model_params">>,
+  ) {
+    return request<AgentConfig>(`/agents/${agentId}/configs/${configId}`, {
+      method: "PATCH",
+      headers: authHeaders(token),
+      body: JSON.stringify(body),
+    });
+  },
   listApprovals(token: string, status?: string) {
     const q = status ? `?status=${status}` : "";
     return request<Approval[]>(`/approvals${q}`, { headers: authHeaders(token) });
@@ -263,9 +353,26 @@ export const api = {
   listTools(token: string) {
     return request<ToolItem[]>("/tools", { headers: authHeaders(token) });
   },
+  createTool(
+    token: string,
+    body: { name: string; tool_type: string; config?: Record<string, unknown>; enabled?: boolean },
+  ) {
+    return request<ToolItem>("/tools", {
+      method: "POST",
+      headers: authHeaders(token),
+      body: JSON.stringify(body),
+    });
+  },
+  updateTool(token: string, toolId: string, body: { enabled?: boolean; tool_type?: string; config?: Record<string, unknown> }) {
+    return request<ToolItem>(`/tools/${toolId}`, {
+      method: "PATCH",
+      headers: authHeaders(token),
+      body: JSON.stringify(body),
+    });
+  },
   invokeTool(
     token: string,
-    body: { tool_name: string; agent_role?: string; dry_run?: boolean },
+    body: { tool_name: string; agent_role?: string; dry_run?: boolean; payload?: Record<string, unknown> },
   ) {
     return request<{ ok: boolean; tool?: string; note?: string; dry_run?: boolean }>(
       "/tools/invoke",
@@ -275,12 +382,6 @@ export const api = {
         body: JSON.stringify(body),
       },
     );
-  },
-  listSubtasks(token: string, taskId: string) {
-    return request<Subtask[]>(`/tasks/${taskId}/subtasks`, { headers: authHeaders(token) });
-  },
-  listAgents(token: string) {
-    return request<Agent[]>("/agents", { headers: authHeaders(token) });
   },
   searchMemories(
     token: string,
@@ -382,40 +483,8 @@ export const api = {
   },
 };
 
-export const ROLE_LABELS: Record<string, string> = {
-  manager: "管理者",
-  planner: "规划者",
-  research: "调研者",
-  analyst: "分析师",
-  executor: "执行者",
-  reviewer: "审核者",
-  knowledge: "知识库",
-  reporter: "报告者",
-};
-
-export const STATUS_LABELS: Record<string, string> = {
-  PENDING: "待执行",
-  RUNNING: "执行中",
-  WAITING_APPROVAL: "待审批",
-  COMPLETED: "已完成",
-  FAILED: "失败",
-  CANCELLED: "已取消",
-  active: "进行中",
-  archived: "已归档",
-  idle: "空闲",
-  pending: "待审核",
-  approved: "已通过",
-  rejected: "已拒绝",
-  revoked: "已撤销",
-  ready: "已就绪",
-  parsing: "解析中",
-};
-
-export const MEMORY_TYPE_LABELS: Record<string, string> = {
-  note: "笔记",
-  experience: "经验",
-  preference: "偏好",
-  verified_fact: "已验证事实",
-  policy: "策略",
-  task_context: "任务上下文",
-};
+export {
+  ROLE_LABELS,
+  STATUS_LABELS,
+  MEMORY_TYPE_LABELS,
+} from "@/lib/labels";

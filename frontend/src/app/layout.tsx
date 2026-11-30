@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Noto_Sans_SC, Sora } from "next/font/google";
+import { AuthProvider } from "@/lib/auth";
 import "./globals.css";
 
 const sora = Sora({
@@ -16,7 +17,7 @@ const noto = Noto_Sans_SC({
 
 export const metadata: Metadata = {
   title: "多智能体企业平台",
-  description: "企业级多 Agent 协作管理平台 — 中文工作台",
+  description: "企业级多 Agent 协作管理台 — 中文优先",
 };
 
 export default function RootLayout({
@@ -27,7 +28,7 @@ export default function RootLayout({
   return (
     <html lang="zh-CN">
       <body className={`${sora.variable} ${noto.variable} antialiased font-[family-name:var(--font-body)]`}>
-        {children}
+        <AuthProvider>{children}</AuthProvider>
       </body>
     </html>
   );
