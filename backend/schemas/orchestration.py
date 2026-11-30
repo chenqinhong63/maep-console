@@ -14,6 +14,11 @@ class TaskRunRequest(BaseModel):
     resume: bool = False
 
 
+class TaskRetryRequest(BaseModel):
+    locale: str = Field(default="zh-CN")
+    resume: bool = False
+
+
 class SubtaskOut(ORMModel):
     id: UUID
     task_id: UUID

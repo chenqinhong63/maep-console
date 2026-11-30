@@ -7,7 +7,25 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from backend.database.models import Agent, AgentConfig
+from backend.database.models import Agent, AgentConfig, ToolRegistry
+
+# Default tool allowlists per role (empty = no external tools).
+ROLE_TOOL_PERMISSIONS: dict[str, list[str]] = {
+    "manager": [],
+    "planner": [],
+    "research": ["knowledge_retrieve"],
+    "analyst": ["knowledge_retrieve"],
+    "executor": ["http_request", "mcp_demo"],
+    "reviewer": [],
+    "knowledge": ["knowledge_retrieve"],
+    "reporter": [],
+}
+
+DEFAULT_ORG_TOOLS: list[dict[str, str]] = [
+    {"name": "knowledge_retrieve", "tool_type": "internal"},
+    {"name": "http_request", "tool_type": "http"},
+    {"name": "mcp_demo", "tool_type": "mcp"},
+]
 
 AGENT_TEMPLATES: list[dict[str, str]] = [
     {
@@ -80,10 +98,29 @@ def seed_organization_agents(db: Session, organization_id: UUID) -> list[Agent]:
                 model_provider="openai",
                 model_name="gpt-4o-mini",
                 model_params={"temperature": 0.2},
-                tool_permissions=[],
+                tool_permissions=ROLE_TOOL_PERMISSIONS.get(template["role_key"], []),
                 prompt_overrides={"system": template["prompt"]},
                 version=1,
             )
         )
         created.append(agent)
+
+    existing_tools = {
+        row[0]
+        for row in db.execute(
+            select(ToolRegistry.name).where(ToolRegistry.organization_id == organization_id)
+        ).all()
+    }
+    for tool in DEFAULT_ORG_TOOLS:
+        if tool["name"] in existing_tools:
+            continue
+        db.add(
+            ToolRegistry(
+                organization_id=organization_id,
+                name=tool["name"],
+                tool_type=tool["tool_type"],
+                config={},
+                enabled=True,
+            )
+        )
     return created

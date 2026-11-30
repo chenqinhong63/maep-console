@@ -7,6 +7,8 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from backend.api.routes import (
     agents,
+    approvals,
+    audit,
     auth,
     health,
     knowledge,
@@ -15,6 +17,7 @@ from backend.api.routes import (
     organizations,
     projects,
     tasks,
+    tools,
     users,
 )
 from backend.config import get_settings
@@ -45,6 +48,9 @@ def create_app() -> FastAPI:
     app.include_router(memories.router)
     app.include_router(knowledge.router)
     app.include_router(monitoring.router)
+    app.include_router(approvals.router)
+    app.include_router(audit.router)
+    app.include_router(tools.router)
     return app
 
 

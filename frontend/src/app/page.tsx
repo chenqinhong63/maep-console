@@ -4,6 +4,8 @@ import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import {
   Agent,
   api,
+  Approval,
+  AuditLog,
   KnowledgeBase,
   KnowledgeDocument,
   KnowledgeHit,
@@ -16,6 +18,7 @@ import {
   STATUS_LABELS,
   Subtask,
   Task,
+  ToolItem,
   User,
 } from "@/lib/api";
 
@@ -50,8 +53,12 @@ export default function HomePage() {
   const [knowledgeQuery, setKnowledgeQuery] = useState("");
   const [monitoringSummary, setMonitoringSummary] = useState<MonitoringSummary | null>(null);
   const [monitoringTraces, setMonitoringTraces] = useState<MonitoringTrace[]>([]);
+  const [approvals, setApprovals] = useState<Approval[]>([]);
+  const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
+  const [tools, setTools] = useState<ToolItem[]>([]);
+  const [toolInvokeNote, setToolInvokeNote] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<
-    "tasks" | "agents" | "report" | "memories" | "knowledge" | "monitoring"
+    "tasks" | "agents" | "report" | "memories" | "knowledge" | "monitoring" | "governance"
   >("tasks");
 
   const selectedTask = useMemo(
@@ -73,6 +80,10 @@ export default function HomePage() {
     setKnowledgeHits([]);
     setMonitoringSummary(null);
     setMonitoringTraces([]);
+    setApprovals([]);
+    setAuditLogs([]);
+    setTools([]);
+    setToolInvokeNote(null);
   }, []);
 
   const refreshMonitoring = useCallback(async (tok: string, taskId?: string) => {
@@ -82,6 +93,17 @@ export default function HomePage() {
     ]);
     setMonitoringSummary(summary);
     setMonitoringTraces(traces);
+  }, []);
+
+  const refreshGovernance = useCallback(async (tok: string) => {
+    const [a, t] = await Promise.all([api.listApprovals(tok), api.listTools(tok)]);
+    setApprovals(a);
+    setTools(t);
+    try {
+      setAuditLogs(await api.listAuditLogs(tok, 80));
+    } catch {
+      setAuditLogs([]);
+    }
   }, []);
 
   const refreshKnowledge = useCallback(async (tok: string, projectId?: string, kbId?: string) => {
@@ -208,6 +230,7 @@ export default function HomePage() {
         project_id: selectedProjectId,
         title: String(fd.get("title") || ""),
         goal: String(fd.get("goal") || ""),
+        require_approval: fd.get("require_approval") === "on",
       });
       setTasks((prev) => [task, ...prev]);
       setSelectedTaskId(task.id);
@@ -230,9 +253,32 @@ export default function HomePage() {
       setSubtasks(subs);
       await refreshMemories(token, selectedProjectId || undefined, memoryQuery);
       await refreshMonitoring(token, task.id);
-      setActiveTab("report");
+      if (task.status === "WAITING_APPROVAL") {
+        await refreshGovernance(token);
+        setActiveTab("governance");
+      } else {
+        setActiveTab("report");
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "执行失败");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function retrySelectedTask() {
+    if (!token || !selectedTaskId) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const task = await api.retryTask(token, selectedTaskId);
+      setTasks((prev) => prev.map((t) => (t.id === task.id ? task : t)));
+      const subs = await api.listSubtasks(token, task.id);
+      setSubtasks(subs);
+      await refreshMonitoring(token, task.id);
+      setActiveTab("report");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "重试失败");
     } finally {
       setBusy(false);
     }
@@ -427,6 +473,7 @@ export default function HomePage() {
                     ["memories", "共享记忆"],
                     ["knowledge", "知识库"],
                     ["monitoring", "监控评测"],
+                    ["governance", "企业治理"],
                   ] as const
                 ).map(([tab, label]) => (
                   <button
@@ -448,6 +495,9 @@ export default function HomePage() {
                         refreshMonitoring(token, selectedTaskId || undefined).catch((e) =>
                           setError(e.message),
                         );
+                      }
+                      if (tab === "governance" && token) {
+                        refreshGovernance(token).catch((e) => setError(e.message));
                       }
                     }}
                     className={`rounded-md px-3 py-1.5 ${
@@ -472,6 +522,10 @@ export default function HomePage() {
                     className="field resize-y"
                     disabled={!selectedProjectId}
                   />
+                  <label className="flex items-center gap-2 text-sm text-[var(--muted)]">
+                    <input name="require_approval" type="checkbox" />
+                    运行前需人工审批
+                  </label>
                   <button type="submit" className="btn-primary" disabled={busy || !selectedProjectId}>
                     创建任务
                   </button>
@@ -530,11 +584,29 @@ export default function HomePage() {
                       <button
                         type="button"
                         onClick={runSelectedTask}
-                        disabled={busy || selectedTask.status === "RUNNING"}
+                        disabled={
+                          busy ||
+                          selectedTask.status === "RUNNING" ||
+                          selectedTask.status === "WAITING_APPROVAL"
+                        }
                         className="btn-primary"
                       >
-                        {busy ? "流水线执行中…" : "运行流水线"}
+                        {busy
+                          ? "流水线执行中…"
+                          : selectedTask.status === "WAITING_APPROVAL"
+                            ? "等待审批中"
+                            : "运行流水线"}
                       </button>
+                      {selectedTask.status === "FAILED" && (
+                        <button
+                          type="button"
+                          onClick={retrySelectedTask}
+                          disabled={busy}
+                          className="btn-secondary"
+                        >
+                          失败重试
+                        </button>
+                      )}
                     </div>
 
                     {selectedTask.error && (
@@ -951,6 +1023,183 @@ export default function HomePage() {
                     ))}
                     {monitoringTraces.length === 0 && (
                       <li className="text-sm text-[var(--muted)]">暂无轨迹。请先运行流水线。</li>
+                    )}
+                  </ul>
+                </div>
+              </div>
+            )}
+
+            {activeTab === "governance" && (
+              <div className="mt-5 space-y-6">
+                <p className="text-sm text-[var(--muted)]">
+                  企业治理：人工审批、RBAC 工具网关与审计日志。需审批的任务运行后进入「待审批」；管理员通过后可自动恢复流水线。
+                </p>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  disabled={!token || busy}
+                  onClick={() =>
+                    token && refreshGovernance(token).catch((e) => setError(e.message))
+                  }
+                >
+                  刷新治理数据
+                </button>
+
+                <div>
+                  <h3 className="text-sm font-medium text-[var(--accent)]">审批队列</h3>
+                  <ul className="mt-2 space-y-2">
+                    {approvals.map((a) => (
+                      <li key={a.id} className="rounded-lg border border-[var(--line)] bg-[var(--bg-1)]/50 px-3 py-3 text-sm">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span>
+                            动作 {a.action} · 任务 {a.task_id.slice(0, 8)}…
+                          </span>
+                          <span className="text-xs text-[var(--muted)]">{statusText(a.status)}</span>
+                        </div>
+                        {a.comment && (
+                          <p className="mt-1 text-xs text-[var(--muted)]">{a.comment}</p>
+                        )}
+                        {a.status === "pending" && (
+                          <div className="mt-2 flex flex-wrap gap-2">
+                            <button
+                              type="button"
+                              className="btn-primary"
+                              disabled={busy}
+                              onClick={async () => {
+                                if (!token) return;
+                                setBusy(true);
+                                setError(null);
+                                try {
+                                  await api.decideApproval(token, a.id, {
+                                    decision: "approved",
+                                    comment: "工作台批准",
+                                    auto_resume: true,
+                                  });
+                                  await refreshGovernance(token);
+                                  const tasksList = await api.listTasks(
+                                    token,
+                                    selectedProjectId || undefined,
+                                  );
+                                  setTasks(tasksList);
+                                } catch (err) {
+                                  setError(err instanceof Error ? err.message : "审批失败");
+                                } finally {
+                                  setBusy(false);
+                                }
+                              }}
+                            >
+                              批准并继续
+                            </button>
+                            <button
+                              type="button"
+                              className="btn-secondary"
+                              disabled={busy}
+                              onClick={async () => {
+                                if (!token) return;
+                                setBusy(true);
+                                setError(null);
+                                try {
+                                  await api.decideApproval(token, a.id, {
+                                    decision: "rejected",
+                                    comment: "工作台拒绝",
+                                  });
+                                  await refreshGovernance(token);
+                                  const tasksList = await api.listTasks(
+                                    token,
+                                    selectedProjectId || undefined,
+                                  );
+                                  setTasks(tasksList);
+                                } catch (err) {
+                                  setError(err instanceof Error ? err.message : "拒绝失败");
+                                } finally {
+                                  setBusy(false);
+                                }
+                              }}
+                            >
+                              拒绝
+                            </button>
+                          </div>
+                        )}
+                      </li>
+                    ))}
+                    {approvals.length === 0 && (
+                      <li className="text-sm text-[var(--muted)]">
+                        暂无审批单。创建任务时勾选「运行前需人工审批」后运行即可产生。
+                      </li>
+                    )}
+                  </ul>
+                </div>
+
+                <div>
+                  <h3 className="text-sm font-medium text-[var(--accent)]">工具注册与越权防护</h3>
+                  <ul className="mt-2 space-y-2">
+                    {tools.map((t) => (
+                      <li
+                        key={t.id}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-[var(--line)] px-3 py-2 text-sm"
+                      >
+                        <span>
+                          {t.name}{" "}
+                          <span className="text-xs text-[var(--muted)]">
+                            · {t.tool_type} · {t.enabled ? "启用" : "停用"}
+                          </span>
+                        </span>
+                        <button
+                          type="button"
+                          className="btn-secondary"
+                          disabled={busy || !t.enabled}
+                          onClick={async () => {
+                            if (!token) return;
+                            setBusy(true);
+                            setError(null);
+                            setToolInvokeNote(null);
+                            try {
+                              const res = await api.invokeTool(token, {
+                                tool_name: t.name,
+                                agent_role: "executor",
+                                dry_run: true,
+                              });
+                              setToolInvokeNote(
+                                `执行者 dry-run ${t.name}：${res.note || (res.ok ? "通过" : "失败")}`,
+                              );
+                              await refreshGovernance(token);
+                            } catch (err) {
+                              setError(err instanceof Error ? err.message : "工具调用被拒绝");
+                            } finally {
+                              setBusy(false);
+                            }
+                          }}
+                        >
+                          以执行者试调
+                        </button>
+                      </li>
+                    ))}
+                    {tools.length === 0 && (
+                      <li className="text-sm text-[var(--muted)]">注册组织后会种子化默认工具。</li>
+                    )}
+                  </ul>
+                  {toolInvokeNote && (
+                    <p className="mt-2 text-xs text-[var(--accent)]">{toolInvokeNote}</p>
+                  )}
+                </div>
+
+                <div>
+                  <h3 className="text-sm font-medium text-[var(--accent)]">审计日志</h3>
+                  <ul className="mt-2 max-h-96 space-y-1 overflow-auto">
+                    {auditLogs.map((log) => (
+                      <li
+                        key={log.id}
+                        className="rounded-md border border-[var(--line)] px-3 py-2 text-xs text-[var(--muted)]"
+                      >
+                        <span className="text-[var(--text)]">{log.action}</span> · {log.resource_type}
+                        {log.resource_id ? ` · ${log.resource_id.slice(0, 8)}…` : ""} ·{" "}
+                        {new Date(log.created_at).toLocaleString("zh-CN", {
+                          timeZone: "Asia/Shanghai",
+                        })}
+                      </li>
+                    ))}
+                    {auditLogs.length === 0 && (
+                      <li className="text-sm text-[var(--muted)]">暂无审计记录（需 admin/owner 权限）。</li>
                     )}
                   </ul>
                 </div>

@@ -122,6 +122,39 @@ export type MonitoringTrace = {
   created_at: string;
 };
 
+export type Approval = {
+  id: string;
+  task_id: string;
+  requested_by: string;
+  decided_by: string | null;
+  action: string;
+  status: string;
+  comment: string | null;
+  decided_at: string | null;
+  created_at: string;
+};
+
+export type AuditLog = {
+  id: string;
+  organization_id: string | null;
+  actor_user_id: string | null;
+  action: string;
+  resource_type: string;
+  resource_id: string | null;
+  detail: Record<string, unknown>;
+  ip: string | null;
+  created_at: string;
+};
+
+export type ToolItem = {
+  id: string;
+  organization_id: string;
+  name: string;
+  tool_type: string;
+  config: Record<string, unknown>;
+  enabled: boolean;
+};
+
 type TokenBundle = { access_token: string; user: User };
 
 function authHeaders(token?: string | null): HeadersInit {
@@ -185,7 +218,10 @@ export const api = {
     const q = projectId ? `?project_id=${projectId}` : "";
     return request<Task[]>(`/tasks${q}`, { headers: authHeaders(token) });
   },
-  createTask(token: string, body: { project_id: string; title: string; goal: string }) {
+  createTask(
+    token: string,
+    body: { project_id: string; title: string; goal: string; require_approval?: boolean },
+  ) {
     return request<Task>("/tasks", {
       method: "POST",
       headers: authHeaders(token),
@@ -198,6 +234,47 @@ export const api = {
       headers: authHeaders(token),
       body: JSON.stringify({ locale: "zh-CN" }),
     });
+  },
+  retryTask(token: string, taskId: string) {
+    return request<Task>(`/tasks/${taskId}/retry`, {
+      method: "POST",
+      headers: authHeaders(token),
+      body: JSON.stringify({ locale: "zh-CN", resume: false }),
+    });
+  },
+  listApprovals(token: string, status?: string) {
+    const q = status ? `?status=${status}` : "";
+    return request<Approval[]>(`/approvals${q}`, { headers: authHeaders(token) });
+  },
+  decideApproval(
+    token: string,
+    approvalId: string,
+    body: { decision: "approved" | "rejected"; comment?: string; auto_resume?: boolean },
+  ) {
+    return request<Approval>(`/approvals/${approvalId}/decide`, {
+      method: "POST",
+      headers: authHeaders(token),
+      body: JSON.stringify(body),
+    });
+  },
+  listAuditLogs(token: string, limit = 50) {
+    return request<AuditLog[]>(`/audit/logs?limit=${limit}`, { headers: authHeaders(token) });
+  },
+  listTools(token: string) {
+    return request<ToolItem[]>("/tools", { headers: authHeaders(token) });
+  },
+  invokeTool(
+    token: string,
+    body: { tool_name: string; agent_role?: string; dry_run?: boolean },
+  ) {
+    return request<{ ok: boolean; tool?: string; note?: string; dry_run?: boolean }>(
+      "/tools/invoke",
+      {
+        method: "POST",
+        headers: authHeaders(token),
+        body: JSON.stringify(body),
+      },
+    );
   },
   listSubtasks(token: string, taskId: string) {
     return request<Subtask[]>(`/tasks/${taskId}/subtasks`, { headers: authHeaders(token) });

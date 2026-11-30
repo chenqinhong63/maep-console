@@ -11,8 +11,8 @@
 | **P2** | 多 Agent 核心 | LangGraph + 注册调度 + 基础任务流 | **已完成** |
 | **P3** | 共享记忆 | Mem0 适配 + 治理能力 | **已完成** |
 | **P4** | 知识库 | RAGFlow 集成 | **已完成** |
-| **P5** | 监控评测 | Langfuse Trace / 成本 / 评测 | **进行中 / 待确认** |
-| **P6** | 企业级能力 | 审批、恢复、RBAC、审计强化 | 未开始 |
+| **P5** | 监控评测 | Langfuse Trace / 成本 / 评测 | **已完成** |
+| **P6** | 企业级能力 | 审批、恢复、RBAC、审计强化 | **进行中 / 待确认** |
 | **P7** | Web 前端 | 深色科技风管理台（中文优先） | 未开始 |
 | **P8** | 部署 | Docker Compose、备份、部署文档 | 未开始 |
 
@@ -26,7 +26,7 @@
 - [x] 技术风险与 P1 任务清单
 - [x] **用户确认后进入 P1**
 
-## P1 — 后端和数据库（当前已完成）
+## P1 — 后端和数据库
 
 1. [x] 安装 Python 虚拟环境（推荐 `uv`）与依赖锁定  
 2. [x] SQLAlchemy 模型：14 张核心表  
@@ -40,9 +40,7 @@
 
 **验收**：Compose 起 PG → 迁移成功 → 创建组织/项目/任务 API 可调用且数据落库。  
 
-**暂停**：P1 已验收通过。
-
-## P2 — 多 Agent 核心（当前）
+## P2 — 多 Agent 核心
 
 1. [x] Agent 统一 I/O 协议与 Registry  
 2. [x] LangGraph 主图：Manager → Planner → 执行节点 → Reviewer → Reporter  
@@ -53,9 +51,7 @@
 7. [x] 集成测试：端到端任务 COMPLETED  
 8. [x] 中文工作台：登录/项目/任务/运行流水线  
 
-**验收**：提交任务后状态机完整走通；无 Key 时 Mock 可跑。
-
-## P3 — 共享记忆（当前）
+## P3 — 共享记忆
 
 1. [x] `MemoryService` + Mem0 Adapter（无 Key 本地回退）  
 2. [x] 读写权限与租户隔离（organization / project scope）  
@@ -63,32 +59,29 @@
 4. [x] Agent 统一 `MemoryTool`；流水线中调研写入 / 分析检索  
 5. [x] 中文工作台「共享记忆」面板  
 
-**验收**：两 Agent 共享可检索记忆；重要记忆不可静默覆盖。
-
-## P4 — 知识库（当前）
+## P4 — 知识库
 
 1. [x] RAGFlow 适配器（HTTP；无服务时本地回退）  
 2. [x] 知识库创建、文档上传、解析状态（`knowledge_bases` / `knowledge_documents`）  
 3. [x] 检索 + citation  
 4. [x] Knowledge Agent / Tool；中文工作台知识库面板  
 
-**验收**：上传文档后 Agent 检索并带来源引用。
-
-## P5 — 监控评测（当前）
+## P5 — 监控评测
 
 1. [x] Langfuse 适配器（无密钥时本地 Mock，明确标注）  
 2. [x] Trace / Token / 成本字段写入 `agent_runs` + `monitoring_traces`  
 3. [x] 错误率与成功率聚合 API `/monitoring/summary`  
 4. [x] 基础评测钩子（自动 score + 人工评分）与中文监控面板  
 
-**验收**：一次任务可查看完整轨迹（Langfuse 或本地 Mock）。确认后进入 P6。
+## P6 — 企业级能力（当前）
 
-## P6 — 企业级能力
+1. [x] 人工审批流与 `WAITING_APPROVAL`（`/approvals` + 任务 `require_approval`）  
+2. [x] 失败重试与恢复策略（`/tasks/{id}/retry`，`TASK_MAX_RETRIES` / 超时配置，结果中 `recovery`）  
+3. [x] RBAC 细化（`security/rbac.py` + `require_permission`）与工具网关越权防护（`/tools` + allowlist）  
+4. [x] 审计完整性查询 API `/audit/logs` + 中文「企业治理」面板  
+5. [x] 集成测试 `tests/integration/test_governance.py`  
 
-1. 人工审批流与 WAITING_APPROVAL  
-2. 异常恢复与失败重试策略完善  
-3. RBAC 细化与工具越权防护  
-4. 审计完整性  
+**验收**：需审批任务进入待审批并可批准恢复；viewer 无法运行；工具白名单拦截；审计可查。确认后进入 P7。
 
 ## P7 — Web 前端
 

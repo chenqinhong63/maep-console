@@ -13,6 +13,7 @@ class TaskCreate(BaseModel):
     project_id: UUID
     title: str = Field(min_length=1, max_length=300)
     goal: str = Field(min_length=1)
+    require_approval: bool = False
 
 
 class TaskUpdate(BaseModel):

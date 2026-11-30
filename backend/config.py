@@ -49,6 +49,11 @@ class Settings(BaseSettings):
     jwt_access_token_expire_minutes: int = 60
     cors_origins: str = "http://localhost:3847,http://127.0.0.1:3847"
 
+    # P6 recovery / governance
+    task_max_retries: int = 2
+    task_default_timeout_seconds: int = 1800
+    approval_required_for_external_tools: bool = True
+
     @field_validator("app_secret_key")
     @classmethod
     def secret_not_placeholder_in_prod(cls, value: str, info):  # type: ignore[no-untyped-def]

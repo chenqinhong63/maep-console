@@ -1,4 +1,4 @@
-"""Task create / list / status update (no agent execution in P1)."""
+"""Task create / list / run / retry / cancel."""
 
 from __future__ import annotations
 
@@ -9,12 +9,12 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from backend.api.deps import get_current_user
+from backend.api.deps import require_permission
 from backend.api.middleware import client_ip
 from backend.database.models import AgentRun, Project, Subtask, Task, User
 from backend.database.session import get_db
-from backend.orchestration.runner import cancel_task, run_task
-from backend.schemas.orchestration import AgentRunOut, SubtaskOut, TaskRunRequest
+from backend.orchestration.runner import cancel_task, retry_task, run_task
+from backend.schemas.orchestration import AgentRunOut, SubtaskOut, TaskRetryRequest, TaskRunRequest
 from backend.schemas.task import TaskCreate, TaskOut, TaskUpdate
 from backend.services.audit import write_audit
 
@@ -27,7 +27,7 @@ TERMINAL = {"COMPLETED", "FAILED", "CANCELLED"}
 def list_tasks(
     project_id: UUID | None = Query(default=None),
     status_filter: str | None = Query(default=None, alias="status"),
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_permission("task:read")),
     db: Session = Depends(get_db),
 ) -> list[Task]:
     stmt = select(Task).where(Task.organization_id == user.organization_id)
@@ -43,12 +43,12 @@ def list_tasks(
 def create_task(
     body: TaskCreate,
     request: Request,
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_permission("task:write")),
     db: Session = Depends(get_db),
 ) -> Task:
     project = db.get(Project, body.project_id)
     if project is None or project.organization_id != user.organization_id:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Project not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="项目不存在")
     task = Task(
         organization_id=user.organization_id,
         project_id=project.id,
@@ -56,6 +56,7 @@ def create_task(
         title=body.title,
         goal=body.goal,
         status="PENDING",
+        plan={"require_approval": body.require_approval} if body.require_approval else {},
     )
     db.add(task)
     db.flush()
@@ -66,7 +67,11 @@ def create_task(
         action="create",
         resource_type="task",
         resource_id=task.id,
-        detail={"title": task.title, "project_id": str(project.id)},
+        detail={
+            "title": task.title,
+            "project_id": str(project.id),
+            "require_approval": body.require_approval,
+        },
         ip=client_ip(request),
     )
     db.commit()
@@ -77,12 +82,12 @@ def create_task(
 @router.get("/{task_id}", response_model=TaskOut)
 def get_task(
     task_id: UUID,
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_permission("task:read")),
     db: Session = Depends(get_db),
 ) -> Task:
     task = db.get(Task, task_id)
     if task is None or task.organization_id != user.organization_id:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Task not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="任务不存在")
     return task
 
 
@@ -91,12 +96,12 @@ def update_task(
     task_id: UUID,
     body: TaskUpdate,
     request: Request,
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_permission("task:write")),
     db: Session = Depends(get_db),
 ) -> Task:
     task = db.get(Task, task_id)
     if task is None or task.organization_id != user.organization_id:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Task not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="任务不存在")
 
     data = body.model_dump(exclude_unset=True)
     new_status = data.get("status")
@@ -128,12 +133,12 @@ def update_task(
 def delete_task(
     task_id: UUID,
     request: Request,
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_permission("task:delete")),
     db: Session = Depends(get_db),
 ) -> None:
     task = db.get(Task, task_id)
     if task is None or task.organization_id != user.organization_id:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Task not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="任务不存在")
     write_audit(
         db,
         organization_id=user.organization_id,
@@ -152,7 +157,7 @@ def delete_task(
 def execute_task(
     task_id: UUID,
     body: TaskRunRequest,
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_permission("task:run")),
     db: Session = Depends(get_db),
 ) -> Task:
     task = db.get(Task, task_id)
@@ -170,10 +175,32 @@ def execute_task(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
 
+@router.post("/{task_id}/retry", response_model=TaskOut)
+def retry_task_endpoint(
+    task_id: UUID,
+    body: TaskRetryRequest,
+    user: User = Depends(require_permission("task:run")),
+    db: Session = Depends(get_db),
+) -> Task:
+    task = db.get(Task, task_id)
+    if task is None or task.organization_id != user.organization_id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="任务不存在")
+    try:
+        return retry_task(
+            db,
+            task_id=task.id,
+            actor_user_id=user.id,
+            locale=body.locale or "zh-CN",
+            resume=body.resume,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+
 @router.post("/{task_id}/cancel", response_model=TaskOut)
 def cancel_task_endpoint(
     task_id: UUID,
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_permission("task:write")),
     db: Session = Depends(get_db),
 ) -> Task:
     task = db.get(Task, task_id)
@@ -188,7 +215,7 @@ def cancel_task_endpoint(
 @router.get("/{task_id}/subtasks", response_model=list[SubtaskOut])
 def list_subtasks(
     task_id: UUID,
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_permission("task:read")),
     db: Session = Depends(get_db),
 ) -> list[Subtask]:
     task = db.get(Task, task_id)
@@ -202,7 +229,7 @@ def list_subtasks(
 @router.get("/{task_id}/runs", response_model=list[AgentRunOut])
 def list_runs(
     task_id: UUID,
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_permission("task:read")),
     db: Session = Depends(get_db),
 ) -> list[AgentRun]:
     task = db.get(Task, task_id)
