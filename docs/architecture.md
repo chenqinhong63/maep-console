@@ -457,10 +457,10 @@ multi-agent-platform/
 | D002 | 业务状态只存 PostgreSQL | 企业可恢复、可审计 |
 | D003 | LangGraph + PG checkpointer | 官方持久化与 HITL |
 | D004 | Mem0 不单独承担治理 | 版本/审批在本平台 |
-| D005 | P8 默认 Compose 三件套（PG+API+Web） | Windows/Linux 同一清单；外部 Mem0/RAGFlow/Langfuse 仍适配器可选 |
-| D006 | 备份为 `pg_dump` gzip + 本地 `backups/` | 企业可恢复；异地同步由运维配置 |
 | D005 | RAGFlow 作为外部服务 | 不造解析轮子、不 vendor 源码 |
 | D006 | Langfuse OSS only | 许可证清晰 |
+| D007 | P8 默认 Compose 三件套（PG+API+Web） | Windows/Linux 同一清单；外部 Mem0/RAGFlow/Langfuse 仍适配器可选 |
+| D008 | 备份为 `pg_dump` gzip + 本地 `backups/` | 企业可恢复；异地同步由运维配置 |
 | D007 | Redis 暂缓 | 降低许可与运维复杂度 |
 | D008 | 中文优先 UI | 产品要求；i18n 预留 |
 | D009 | 分阶段交付，禁止一次生成全量代码 | 开发纪律 |
