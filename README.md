@@ -64,8 +64,11 @@ cd frontend && npm run build
 
 ## 在线预览
 
-公开管理台（Cursor Apps）：https://maep-console.apps.grok.bot  
-（注册后登录即可试用；无外部 API Key 时走本地 Mock。）
+- **GitHub Pages（静态管理台）**：https://chenqinhong63.github.io/maep-console/  
+  由 `.github/workflows/github-pages.yml` 在每次 `main` 推送后自动构建部署。  
+  完整登录/任务能力需要 API：在仓库 Settings → Secrets and variables → Actions → Variables 中设置 `NEXT_PUBLIC_API_BASE_URL` 为可公网访问的 FastAPI 地址，然后重新跑 workflow。
+- **Cursor Apps**：https://maep-console.apps.grok.bot  
+  （注册后登录即可试用；无外部 API Key 时走本地 Mock。）
 
 ## 源码仓库
 
