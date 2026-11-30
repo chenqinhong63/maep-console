@@ -11,6 +11,7 @@ from backend.api.routes import (
     health,
     knowledge,
     memories,
+    monitoring,
     organizations,
     projects,
     tasks,
@@ -43,6 +44,7 @@ def create_app() -> FastAPI:
     app.include_router(agents.router)
     app.include_router(memories.router)
     app.include_router(knowledge.router)
+    app.include_router(monitoring.router)
     return app
 
 

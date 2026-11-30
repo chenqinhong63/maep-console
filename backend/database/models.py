@@ -9,6 +9,7 @@ from typing import Any, Optional
 from sqlalchemy import (
     Boolean,
     DateTime,
+    Float,
     ForeignKey,
     Index,
     Integer,
@@ -330,3 +331,36 @@ class KnowledgeDocument(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     )
 
     knowledge_base: Mapped[KnowledgeBase] = relationship(back_populates="documents")
+
+
+class MonitoringTrace(UUIDPrimaryKeyMixin, Base):
+    """Local/mirror observability traces (Langfuse or mock)."""
+
+    __tablename__ = "monitoring_traces"
+    __table_args__ = (
+        Index("ix_monitoring_traces_org_task", "organization_id", "task_id", "created_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    organization_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False
+    )
+    task_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("tasks.id", ondelete="SET NULL"), nullable=True
+    )
+    agent_run_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("agent_runs.id", ondelete="SET NULL"), nullable=True
+    )
+    external_trace_id: Mapped[str] = mapped_column(String(200), nullable=False)
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    status: Mapped[str] = mapped_column(String(50), nullable=False, default="ok")
+    adapter_mode: Mapped[str] = mapped_column(String(50), nullable=False, default="local")
+    input: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+    output: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+    spans: Mapped[list[Any]] = mapped_column(JSONB, default=list, server_default="[]")
+    token_usage: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+    cost_usd: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    scores: Mapped[list[Any]] = mapped_column(JSONB, default=list, server_default="[]")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )

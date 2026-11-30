@@ -2,8 +2,8 @@
 
 企业级多 Agent 协作管理平台：统一调度、共享记忆、企业知识库、复杂工作流、监控评测与企业级治理。
 
-> **当前阶段：P4 知识库**  
-> RAGFlow 适配（本地回退）、文档上传/检索带 citation，中文工作台「知识库」面板可用。
+> **当前阶段：P5 监控评测**  
+> Langfuse 适配（本地 Mock）、Trace/Token/成本、成功率聚合与中文「监控评测」面板。
 
 ## 我们在做什么
 
@@ -82,6 +82,9 @@ pytest -q
 | GET/POST | `/knowledge/bases` | 知识库列表 / 创建 |
 | POST | `/knowledge/bases/{id}/documents` | 上传文档 |
 | POST | `/knowledge/retrieve` | 检索（含 citation） |
+| GET | `/monitoring/summary` | 成功率 / Token / 成本汇总 |
+| GET | `/monitoring/traces` | 任务轨迹（含 spans） |
+| POST | `/monitoring/traces/{id}/scores` | 写入评测分数 |
 
 ## 阶段状态
 
@@ -90,9 +93,9 @@ pytest -q
 - [x] P2 多 Agent 核心（Mock + 中文工作台）  
 - [x] P3 共享记忆  
 - [x] P4 知识库  
-- [ ] P5 监控评测  
+- [x] P5 监控评测  
 - [ ] P6 企业级能力  
 - [ ] P7 Web 前端增强  
 - [ ] P8 部署  
 
-确认后进入 P5。
+确认后进入 P6。

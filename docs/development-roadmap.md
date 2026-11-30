@@ -10,8 +10,8 @@
 | **P1** | 后端与数据库 | FastAPI + PostgreSQL + 核心 CRUD API | **已完成** |
 | **P2** | 多 Agent 核心 | LangGraph + 注册调度 + 基础任务流 | **已完成** |
 | **P3** | 共享记忆 | Mem0 适配 + 治理能力 | **已完成** |
-| **P4** | 知识库 | RAGFlow 集成 | **进行中 / 待确认** |
-| **P5** | 监控评测 | Langfuse Trace / 成本 / 评测 | 未开始 |
+| **P4** | 知识库 | RAGFlow 集成 | **已完成** |
+| **P5** | 监控评测 | Langfuse Trace / 成本 / 评测 | **进行中 / 待确认** |
 | **P6** | 企业级能力 | 审批、恢复、RBAC、审计强化 | 未开始 |
 | **P7** | Web 前端 | 深色科技风管理台（中文优先） | 未开始 |
 | **P8** | 部署 | Docker Compose、备份、部署文档 | 未开始 |
@@ -72,16 +72,16 @@
 3. [x] 检索 + citation  
 4. [x] Knowledge Agent / Tool；中文工作台知识库面板  
 
-**验收**：上传文档后 Agent 检索并带来源引用。确认后进入 P5。
+**验收**：上传文档后 Agent 检索并带来源引用。
 
-## P5 — 监控评测
+## P5 — 监控评测（当前）
 
-1. Langfuse 适配器与中间件  
-2. Trace / Token / 成本字段  
-3. 错误率与成功率聚合 API  
-4. 基础评测钩子  
+1. [x] Langfuse 适配器（无密钥时本地 Mock，明确标注）  
+2. [x] Trace / Token / 成本字段写入 `agent_runs` + `monitoring_traces`  
+3. [x] 错误率与成功率聚合 API `/monitoring/summary`  
+4. [x] 基础评测钩子（自动 score + 人工评分）与中文监控面板  
 
-**验收**：一次任务在 Langfuse 可见完整轨迹（或本地 Mock 明确标注）。
+**验收**：一次任务可查看完整轨迹（Langfuse 或本地 Mock）。确认后进入 P6。
 
 ## P6 — 企业级能力
 

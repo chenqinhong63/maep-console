@@ -9,6 +9,8 @@ import {
   KnowledgeHit,
   MEMORY_TYPE_LABELS,
   MemoryHit,
+  MonitoringSummary,
+  MonitoringTrace,
   Project,
   ROLE_LABELS,
   STATUS_LABELS,
@@ -46,8 +48,10 @@ export default function HomePage() {
   const [kbDocuments, setKbDocuments] = useState<KnowledgeDocument[]>([]);
   const [knowledgeHits, setKnowledgeHits] = useState<KnowledgeHit[]>([]);
   const [knowledgeQuery, setKnowledgeQuery] = useState("");
+  const [monitoringSummary, setMonitoringSummary] = useState<MonitoringSummary | null>(null);
+  const [monitoringTraces, setMonitoringTraces] = useState<MonitoringTrace[]>([]);
   const [activeTab, setActiveTab] = useState<
-    "tasks" | "agents" | "report" | "memories" | "knowledge"
+    "tasks" | "agents" | "report" | "memories" | "knowledge" | "monitoring"
   >("tasks");
 
   const selectedTask = useMemo(
@@ -67,6 +71,17 @@ export default function HomePage() {
     setKnowledgeBases([]);
     setKbDocuments([]);
     setKnowledgeHits([]);
+    setMonitoringSummary(null);
+    setMonitoringTraces([]);
+  }, []);
+
+  const refreshMonitoring = useCallback(async (tok: string, taskId?: string) => {
+    const [summary, traces] = await Promise.all([
+      api.monitoringSummary(tok),
+      api.listMonitoringTraces(tok, taskId || undefined),
+    ]);
+    setMonitoringSummary(summary);
+    setMonitoringTraces(traces);
   }, []);
 
   const refreshKnowledge = useCallback(async (tok: string, projectId?: string, kbId?: string) => {
@@ -214,6 +229,7 @@ export default function HomePage() {
       const subs = await api.listSubtasks(token, task.id);
       setSubtasks(subs);
       await refreshMemories(token, selectedProjectId || undefined, memoryQuery);
+      await refreshMonitoring(token, task.id);
       setActiveTab("report");
     } catch (err) {
       setError(err instanceof Error ? err.message : "执行失败");
@@ -410,6 +426,7 @@ export default function HomePage() {
                     ["report", "执行结果"],
                     ["memories", "共享记忆"],
                     ["knowledge", "知识库"],
+                    ["monitoring", "监控评测"],
                   ] as const
                 ).map(([tab, label]) => (
                   <button
@@ -424,6 +441,11 @@ export default function HomePage() {
                       }
                       if (tab === "knowledge" && token) {
                         refreshKnowledge(token, selectedProjectId || undefined).catch((e) =>
+                          setError(e.message),
+                        );
+                      }
+                      if (tab === "monitoring" && token) {
+                        refreshMonitoring(token, selectedTaskId || undefined).catch((e) =>
                           setError(e.message),
                         );
                       }
@@ -840,6 +862,97 @@ export default function HomePage() {
                       )}
                     </ul>
                   </div>
+                </div>
+              </div>
+            )}
+
+            {activeTab === "monitoring" && (
+              <div className="mt-5 space-y-4">
+                <p className="text-sm text-[var(--muted)]">
+                  Langfuse 观测适配（未配置密钥时为本地 Mock，轨迹会明确标注 adapter_mode=local）。运行任务后可查看 Token、成本与评测分数。
+                </p>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  disabled={!token || busy}
+                  onClick={() =>
+                    token &&
+                    refreshMonitoring(token, selectedTaskId || undefined).catch((e) => setError(e.message))
+                  }
+                >
+                  刷新监控数据
+                </button>
+
+                {monitoringSummary && (
+                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                    {[
+                      {
+                        label: "适配模式",
+                        value: monitoringSummary.adapter_mode === "local" ? "本地模拟" : "Langfuse",
+                      },
+                      {
+                        label: "任务成功率",
+                        value: `${(monitoringSummary.tasks.success_rate * 100).toFixed(1)}%`,
+                      },
+                      {
+                        label: "错误率",
+                        value: `${(monitoringSummary.tasks.error_rate * 100).toFixed(1)}%`,
+                      },
+                      {
+                        label: "累计成本 (USD)",
+                        value: monitoringSummary.cost.total_usd.toFixed(6),
+                      },
+                    ].map((card) => (
+                      <div key={card.label} className="rounded-lg border border-[var(--line)] bg-[var(--bg-1)]/50 p-4">
+                        <p className="text-xs text-[var(--muted)]">{card.label}</p>
+                        <p className="mt-2 font-[family-name:var(--font-display)] text-xl text-[var(--text)]">
+                          {card.value}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <div>
+                  <h3 className="text-sm font-medium text-[var(--accent)]">轨迹列表</h3>
+                  <ul className="mt-2 space-y-2">
+                    {monitoringTraces.map((t) => (
+                      <li key={t.id} className="rounded-lg border border-[var(--line)] bg-[var(--bg-1)]/50 px-3 py-3 text-sm">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-medium">{t.name}</span>
+                          <span className="text-xs text-[var(--muted)]">
+                            {t.adapter_mode === "local" ? "本地模拟" : "Langfuse"} · {t.status}
+                          </span>
+                        </div>
+                        <p className="mt-1 text-xs text-[var(--muted)]">
+                          Trace：{t.external_trace_id} · Token {t.token_usage?.total_tokens ?? 0} · 成本 $
+                          {Number(t.cost_usd).toFixed(6)} · Spans {t.spans?.length ?? 0}
+                        </p>
+                        <p className="mt-1 text-xs text-[var(--muted)]">
+                          评测：
+                          {(t.scores || []).map((s) => `${s.name}=${s.value}`).join("，") || "暂无"}
+                        </p>
+                        <button
+                          type="button"
+                          className="btn-secondary mt-2"
+                          onClick={async () => {
+                            if (!token) return;
+                            await api.scoreMonitoringTrace(token, t.id, {
+                              name: "human_rating",
+                              value: 0.85,
+                              comment: "工作台人工评测",
+                            });
+                            await refreshMonitoring(token, selectedTaskId || undefined);
+                          }}
+                        >
+                          写入人工评分 0.85
+                        </button>
+                      </li>
+                    ))}
+                    {monitoringTraces.length === 0 && (
+                      <li className="text-sm text-[var(--muted)]">暂无轨迹。请先运行流水线。</li>
+                    )}
+                  </ul>
                 </div>
               </div>
             )}

@@ -70,6 +70,7 @@ def client(engine) -> Generator[TestClient, None, None]:
             text(
                 """
                 TRUNCATE TABLE
+                  monitoring_traces,
                   knowledge_documents, knowledge_bases,
                   agent_messages, agent_runs, task_artifacts, subtasks, approvals,
                   memories, audit_logs, agent_configs, agents, tasks, projects,

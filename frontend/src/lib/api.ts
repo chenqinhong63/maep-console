@@ -94,6 +94,34 @@ export type KnowledgeHit = {
   };
 };
 
+export type MonitoringSummary = {
+  adapter_mode: string;
+  tasks: {
+    total: number;
+    by_status: Record<string, number>;
+    success_rate: number;
+    error_rate: number;
+  };
+  agent_runs: { total: number; completed: number; failed: number };
+  tokens: { total_tokens: number };
+  cost: { total_usd: number; currency: string };
+  traces: { total: number };
+};
+
+export type MonitoringTrace = {
+  id: string;
+  task_id: string | null;
+  external_trace_id: string;
+  name: string;
+  status: string;
+  adapter_mode: string;
+  spans: Array<Record<string, unknown>>;
+  token_usage: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number };
+  cost_usd: number;
+  scores: Array<{ name: string; value: number; comment?: string | null }>;
+  created_at: string;
+};
+
 type TokenBundle = { access_token: string; user: User };
 
 function authHeaders(token?: string | null): HeadersInit {
@@ -252,6 +280,24 @@ export const api = {
     body: { query: string; knowledge_base_id?: string; project_id?: string; top_k?: number },
   ) {
     return request<KnowledgeHit[]>("/knowledge/retrieve", {
+      method: "POST",
+      headers: authHeaders(token),
+      body: JSON.stringify(body),
+    });
+  },
+  monitoringSummary(token: string) {
+    return request<MonitoringSummary>("/monitoring/summary", { headers: authHeaders(token) });
+  },
+  listMonitoringTraces(token: string, taskId?: string) {
+    const q = taskId ? `?task_id=${taskId}` : "";
+    return request<MonitoringTrace[]>(`/monitoring/traces${q}`, { headers: authHeaders(token) });
+  },
+  scoreMonitoringTrace(
+    token: string,
+    traceId: string,
+    body: { name: string; value: number; comment?: string },
+  ) {
+    return request<MonitoringTrace>(`/monitoring/traces/${traceId}/scores`, {
       method: "POST",
       headers: authHeaders(token),
       body: JSON.stringify(body),
