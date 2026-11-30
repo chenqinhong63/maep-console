@@ -1,0 +1,82 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+.venv/
+venv/
+ENV/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.tox/
+.nox/
+
+# Environment & secrets — NEVER commit real keys
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+secrets/
+credentials/
+
+# IDE / editor
+.idea/
+.vscode/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+
+# Node / frontend
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+frontend/dist/
+frontend/coverage/
+*.tsbuildinfo
+
+# Docker / local data
+docker/data/
+postgres-data/
+redis-data/
+langfuse-data/
+ragflow-data/
+qdrant-data/
+
+# Logs & runtime
+logs/
+*.log
+tmp/
+temp/
+.cache/
+
+# Test / coverage artifacts
+coverage.xml
+.hypothesis/
+
+# OS
+Desktop.ini
+
+# Cursor / agent local
+.cursor/projects/

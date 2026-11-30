@@ -1,0 +1,17 @@
+{
+  "mcpServers": {
+    "filesystem": {
+      "enabled": false,
+      "transport": "stdio",
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-filesystem", "/tmp/maep-workspace"],
+      "description": "示例：本地文件系统 MCP（默认关闭，需显式授权）"
+    },
+    "http_echo": {
+      "enabled": false,
+      "transport": "sse",
+      "url": "http://localhost:9100/sse",
+      "description": "示例：HTTP/SSE MCP 服务"
+    }
+  }
+}

@@ -1,0 +1,15 @@
+Multi-Agent Enterprise Platform
+Copyright (c) 2026 Multi-Agent Enterprise Platform contributors
+
+This product will integrate (via official SDKs / APIs, not by vendoring full source trees)
+third-party open source software. Attribution for key components:
+
+- LangGraph — MIT License — https://github.com/langchain-ai/langgraph
+- Mem0 — Apache License 2.0 — https://github.com/mem0ai/mem0
+- RAGFlow — Apache License 2.0 — https://github.com/infiniflow/ragflow
+- Langfuse (core) — MIT License — https://github.com/langfuse/langfuse
+- FastAPI — MIT License — https://github.com/fastapi/fastapi
+- MCP Python SDK — MIT License — https://github.com/modelcontextprotocol/python-sdk
+
+See docs/license-audit.md for version baselines and commercial-use notes.
+Redis is deferred; its license must be re-evaluated before enablement.
