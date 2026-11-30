@@ -33,6 +33,9 @@ class Settings(BaseSettings):
     )
     orchestration_use_memory_checkpointer: bool = False
 
+    mem0_mode: str = "library"  # library | platform | disabled
+    mem0_api_key: str = ""
+
     jwt_algorithm: str = "HS256"
     jwt_access_token_expire_minutes: int = 60
     cors_origins: str = "http://localhost:3847,http://127.0.0.1:3847"

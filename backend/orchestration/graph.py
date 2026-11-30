@@ -9,6 +9,7 @@ from langgraph.graph import END, StateGraph
 
 from backend.agents.protocol import AgentRequest
 from backend.agents.registry import registry
+from backend.orchestration.context import get_memory_tool
 from backend.orchestration.state import GraphState
 
 
@@ -48,6 +49,54 @@ def planner_node(state: GraphState) -> GraphState:
     return {"plan": resp.output, "status": "RUNNING"}
 
 
+def _share_memory(state: GraphState, role: str, output: dict[str, Any]) -> dict[str, Any]:
+    """Research writes shared memory; Analyst recalls it — proves cross-agent sharing."""
+    tool = get_memory_tool()
+    if tool is None:
+        return {}
+    org_id = UUID(state["organization_id"])
+    project_id = UUID(state["project_id"])
+    task_id = UUID(state["task_id"])
+    goal = state.get("goal") or ""
+
+    if role == "research":
+        text = str(output.get("report") or output.get("findings") or goal)
+        saved = tool.remember(
+            organization_id=org_id,
+            content=f"【调研记忆】{text}",
+            memory_type="experience",
+            project_id=project_id,
+            task_id=task_id,
+            source_agent="research",
+            auto_approve=True,
+        )
+        return {"memory_write": saved}
+
+    if role == "analyst":
+        hits = tool.recall(
+            organization_id=org_id,
+            query="调研",
+            project_id=project_id,
+            include_pending=False,
+            limit=5,
+        )
+        return {"memory_hits": hits}
+
+    if role == "knowledge":
+        saved = tool.remember(
+            organization_id=org_id,
+            content=f"【知识记忆】与目标相关的内部摘录：{goal}",
+            memory_type="note",
+            project_id=project_id,
+            task_id=task_id,
+            source_agent="knowledge",
+            auto_approve=True,
+        )
+        return {"memory_write": saved}
+
+    return {}
+
+
 def workers_node(state: GraphState) -> GraphState:
     if state.get("cancel_requested"):
         return {"status": "CANCELLED", "error": "任务已取消"}
@@ -84,7 +133,8 @@ def workers_node(state: GraphState) -> GraphState:
                     "error": resp.error or f"{role} 失败",
                     "worker_outputs": outputs,
                 }
-            outputs[name] = {"role": role, "output": resp.output}
+            mem_meta = _share_memory(state, role, resp.output or {})
+            outputs[name] = {"role": role, "output": resp.output, **mem_meta}
             done.add(name)
             pending.remove(item)
             progressed = True
@@ -94,7 +144,8 @@ def workers_node(state: GraphState) -> GraphState:
                 role = item.get("role") or "research"
                 name = item.get("name") or role
                 resp = registry.get(role).run(_req(state, role, {"subtask_name": name}))
-                outputs[name] = {"role": role, "output": resp.output, "forced": True}
+                mem_meta = _share_memory(state, role, resp.output or {})
+                outputs[name] = {"role": role, "output": resp.output, "forced": True, **mem_meta}
             break
     return {"worker_outputs": outputs, "status": "RUNNING"}
 

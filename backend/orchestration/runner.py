@@ -12,8 +12,10 @@ from sqlalchemy.orm import Session
 from backend.agents.registry import registry
 from backend.database.models import Agent, AgentMessage, AgentRun, Subtask, Task
 from backend.orchestration.checkpointer import open_checkpointer
+from backend.orchestration.context import memory_tool_var
 from backend.orchestration.graph import build_graph
 from backend.services.audit import write_audit
+from backend.tools.memory_tool import MemoryTool
 
 
 def _agent_id_by_role(db: Session, organization_id: UUID, role_key: str) -> UUID | None:
@@ -102,14 +104,18 @@ def run_task(
         "status": "RUNNING",
     }
 
-    with open_checkpointer() as checkpointer:
-        app = build_graph(checkpointer=checkpointer)
-        config = {"configurable": {"thread_id": str(task.id)}}
-        if resume:
-            # Continue from last checkpoint if present.
-            result = app.invoke(None, config=config)
-        else:
-            result = app.invoke(initial, config=config)
+    token = memory_tool_var.set(MemoryTool(db))
+    try:
+        with open_checkpointer() as checkpointer:
+            app = build_graph(checkpointer=checkpointer)
+            config = {"configurable": {"thread_id": str(task.id)}}
+            if resume:
+                # Continue from last checkpoint if present.
+                result = app.invoke(None, config=config)
+            else:
+                result = app.invoke(initial, config=config)
+    finally:
+        memory_tool_var.reset(token)
 
     # Persist plan as subtasks
     plan = result.get("plan") or {}

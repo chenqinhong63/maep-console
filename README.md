@@ -2,8 +2,8 @@
 
 企业级多 Agent 协作管理平台：统一调度、共享记忆、企业知识库、复杂工作流、监控评测与企业级治理。
 
-> **当前阶段：P2 多 Agent 核心 + 中文工作台**  
-> LangGraph 流水线（Mock LLM）、任务运行 API，以及中文管理界面已可用。
+> **当前阶段：P3 共享记忆**  
+> MemoryService + Mem0 适配（本地回退）、治理（版本/冲突/审核/撤销），中文工作台可检索共享记忆。
 
 ## 我们在做什么
 
@@ -76,17 +76,20 @@ pytest -q
 | POST | `/tasks/{id}/cancel` | 取消任务 |
 | GET | `/tasks/{id}/subtasks` | 子任务 |
 | GET | `/tasks/{id}/runs` | Agent 运行记录 |
+| GET/POST | `/memories` | 搜索 / 写入共享记忆 |
+| POST | `/memories/{id}/review` | 审核通过/拒绝 |
+| POST | `/memories/{id}/revoke` | 撤销记忆 |
 
 ## 阶段状态
 
 - [x] P0 初始化  
 - [x] P1 后端和数据库  
 - [x] P2 多 Agent 核心（Mock + 中文工作台）  
-- [ ] P3 共享记忆  
+- [x] P3 共享记忆  
 - [ ] P4 知识库  
 - [ ] P5 监控评测  
 - [ ] P6 企业级能力  
 - [ ] P7 Web 前端增强  
 - [ ] P8 部署  
 
-确认后进入 P3。
+确认后进入 P4。

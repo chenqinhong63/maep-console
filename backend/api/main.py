@@ -5,7 +5,7 @@ from __future__ import annotations
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from backend.api.routes import agents, auth, health, organizations, projects, tasks, users
+from backend.api.routes import agents, auth, health, memories, organizations, projects, tasks, users
 from backend.config import get_settings
 
 
@@ -31,6 +31,7 @@ def create_app() -> FastAPI:
     app.include_router(projects.router)
     app.include_router(tasks.router)
     app.include_router(agents.router)
+    app.include_router(memories.router)
     return app
 
 

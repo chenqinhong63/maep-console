@@ -4,6 +4,8 @@ import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import {
   Agent,
   api,
+  MEMORY_TYPE_LABELS,
+  MemoryHit,
   Project,
   ROLE_LABELS,
   STATUS_LABELS,
@@ -34,7 +36,9 @@ export default function HomePage() {
   const [selectedProjectId, setSelectedProjectId] = useState<string>("");
   const [selectedTaskId, setSelectedTaskId] = useState<string>("");
   const [subtasks, setSubtasks] = useState<Subtask[]>([]);
-  const [activeTab, setActiveTab] = useState<"tasks" | "agents" | "report">("tasks");
+  const [memories, setMemories] = useState<MemoryHit[]>([]);
+  const [memoryQuery, setMemoryQuery] = useState("");
+  const [activeTab, setActiveTab] = useState<"tasks" | "agents" | "report" | "memories">("tasks");
 
   const selectedTask = useMemo(
     () => tasks.find((t) => t.id === selectedTaskId) || null,
@@ -49,7 +53,20 @@ export default function HomePage() {
     setTasks([]);
     setAgents([]);
     setSubtasks([]);
+    setMemories([]);
   }, []);
+
+  const refreshMemories = useCallback(
+    async (tok: string, projectId?: string, q?: string) => {
+      const hits = await api.searchMemories(tok, {
+        q: q || undefined,
+        project_id: projectId || undefined,
+        include_pending: true,
+      });
+      setMemories(hits);
+    },
+    [],
+  );
 
   const refreshWorkspace = useCallback(async (tok: string) => {
     const [p, a] = await Promise.all([api.listProjects(tok), api.listAgents(tok)]);
@@ -59,7 +76,8 @@ export default function HomePage() {
     if (!selectedProjectId && p[0]?.id) setSelectedProjectId(p[0].id);
     const t = await api.listTasks(tok, projectId || undefined);
     setTasks(t);
-  }, [selectedProjectId]);
+    await refreshMemories(tok, projectId || undefined, memoryQuery);
+  }, [selectedProjectId, refreshMemories, memoryQuery]);
 
   useEffect(() => {
     const saved = localStorage.getItem(TOKEN_KEY);
@@ -168,6 +186,7 @@ export default function HomePage() {
       setTasks((prev) => prev.map((t) => (t.id === task.id ? task : t)));
       const subs = await api.listSubtasks(token, task.id);
       setSubtasks(subs);
+      await refreshMemories(token, selectedProjectId || undefined, memoryQuery);
       setActiveTab("report");
     } catch (err) {
       setError(err instanceof Error ? err.message : "执行失败");
@@ -356,17 +375,31 @@ export default function HomePage() {
                   创建任务后点击「运行流水线」，将按 管理者→规划者→执行→审核→报告 完成（当前为模拟大模型）。
                 </p>
               </div>
-              <div className="flex gap-2 text-sm">
-                {(["tasks", "agents", "report"] as const).map((tab) => (
+              <div className="flex flex-wrap gap-2 text-sm">
+                {(
+                  [
+                    ["tasks", "任务列表"],
+                    ["agents", "角色说明"],
+                    ["report", "执行结果"],
+                    ["memories", "共享记忆"],
+                  ] as const
+                ).map(([tab, label]) => (
                   <button
                     key={tab}
                     type="button"
-                    onClick={() => setActiveTab(tab)}
+                    onClick={() => {
+                      setActiveTab(tab);
+                      if (tab === "memories" && token) {
+                        refreshMemories(token, selectedProjectId || undefined, memoryQuery).catch(
+                          (e) => setError(e.message),
+                        );
+                      }
+                    }}
                     className={`rounded-md px-3 py-1.5 ${
                       activeTab === tab ? "bg-[var(--accent)] text-[#042f2e]" : "border border-[var(--line)]"
                     }`}
                   >
-                    {tab === "tasks" ? "任务列表" : tab === "agents" ? "角色说明" : "执行结果"}
+                    {label}
                   </button>
                 ))}
               </div>
@@ -485,6 +518,127 @@ export default function HomePage() {
                 ) : (
                   <p className="text-sm text-[var(--muted)]">请先在任务列表中选择一个任务。</p>
                 )}
+              </div>
+            )}
+
+            {activeTab === "memories" && (
+              <div className="mt-5 space-y-4">
+                <p className="text-sm text-[var(--muted)]">
+                  共享记忆经治理写入：重要事实不会原地覆盖；冲突进入待审核。流水线中调研者写入、分析师检索。
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <input
+                    value={memoryQuery}
+                    onChange={(e) => setMemoryQuery(e.target.value)}
+                    placeholder="搜索记忆内容"
+                    className="field max-w-sm"
+                  />
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    disabled={!token || busy}
+                    onClick={() =>
+                      token &&
+                      refreshMemories(token, selectedProjectId || undefined, memoryQuery).catch((e) =>
+                        setError(e.message),
+                      )
+                    }
+                  >
+                    搜索
+                  </button>
+                </div>
+
+                <form
+                  className="grid gap-2 rounded-lg border border-[var(--line)] bg-[var(--bg-1)]/40 p-4 md:grid-cols-[1fr_160px_auto]"
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    if (!token) return;
+                    const form = e.currentTarget;
+                    const fd = new FormData(form);
+                    setBusy(true);
+                    setError(null);
+                    try {
+                      await api.createMemory(token, {
+                        content: String(fd.get("content") || ""),
+                        memory_type: String(fd.get("memory_type") || "note"),
+                        project_id: selectedProjectId || undefined,
+                        auto_approve: true,
+                      });
+                      form.reset();
+                      await refreshMemories(token, selectedProjectId || undefined, memoryQuery);
+                    } catch (err) {
+                      setError(err instanceof Error ? err.message : "写入记忆失败");
+                    } finally {
+                      setBusy(false);
+                    }
+                  }}
+                >
+                  <input name="content" required placeholder="记忆内容（中文）" className="field" />
+                  <select name="memory_type" className="field" defaultValue="note">
+                    {Object.entries(MEMORY_TYPE_LABELS).map(([k, v]) => (
+                      <option key={k} value={k}>
+                        {v}
+                      </option>
+                    ))}
+                  </select>
+                  <button type="submit" className="btn-primary" disabled={busy}>
+                    写入记忆
+                  </button>
+                </form>
+
+                <ul className="space-y-2">
+                  {memories.map((hit) => (
+                    <li
+                      key={hit.memory.id}
+                      className="rounded-lg border border-[var(--line)] bg-[var(--bg-1)]/50 px-3 py-3 text-sm"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-[var(--accent)]">
+                          {MEMORY_TYPE_LABELS[hit.memory.memory_type] || hit.memory.memory_type}
+                          <span className="ml-2 text-xs text-[var(--muted)]">
+                            v{hit.memory.version} · {statusText(hit.memory.review_status)}
+                          </span>
+                        </span>
+                        <div className="flex gap-2">
+                          {hit.memory.review_status === "pending" && (
+                            <button
+                              type="button"
+                              className="btn-secondary"
+                              onClick={async () => {
+                                if (!token) return;
+                                await api.reviewMemory(token, hit.memory.id, "approved");
+                                await refreshMemories(token, selectedProjectId || undefined, memoryQuery);
+                              }}
+                            >
+                              通过审核
+                            </button>
+                          )}
+                          {hit.memory.review_status !== "revoked" && (
+                            <button
+                              type="button"
+                              className="btn-secondary"
+                              onClick={async () => {
+                                if (!token) return;
+                                await api.revokeMemory(token, hit.memory.id);
+                                await refreshMemories(token, selectedProjectId || undefined, memoryQuery);
+                              }}
+                            >
+                              撤销
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                      <p className="mt-2 text-[var(--text)]">{hit.memory.content}</p>
+                      <p className="mt-1 text-xs text-[var(--muted)]">
+                        来源：{hit.memory.source_agent || "人工"} · 检索分 {hit.score.toFixed(2)}
+                        {hit.memory.superseded_by ? " · 已被新版本替代" : ""}
+                      </p>
+                    </li>
+                  ))}
+                  {memories.length === 0 && (
+                    <li className="text-sm text-[var(--muted)]">暂无记忆。可手动写入，或运行流水线由智能体沉淀。</li>
+                  )}
+                </ul>
               </div>
             )}
           </div>

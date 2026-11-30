@@ -48,6 +48,24 @@ export type Subtask = {
   output: Record<string, unknown> | null;
 };
 
+export type MemoryItem = {
+  id: string;
+  content: string;
+  memory_type: string;
+  version: number;
+  review_status: string;
+  source_agent: string | null;
+  superseded_by: string | null;
+  conflict_with?: string[];
+  created_at: string;
+};
+
+export type MemoryHit = {
+  score: number;
+  source: string;
+  memory: MemoryItem;
+};
+
 type TokenBundle = { access_token: string; user: User };
 
 function authHeaders(token?: string | null): HeadersInit {
@@ -131,6 +149,46 @@ export const api = {
   listAgents(token: string) {
     return request<Agent[]>("/agents", { headers: authHeaders(token) });
   },
+  searchMemories(
+    token: string,
+    params: { q?: string; project_id?: string; include_pending?: boolean } = {},
+  ) {
+    const sp = new URLSearchParams();
+    if (params.q) sp.set("q", params.q);
+    if (params.project_id) sp.set("project_id", params.project_id);
+    if (params.include_pending) sp.set("include_pending", "true");
+    const q = sp.toString();
+    return request<MemoryHit[]>(`/memories${q ? `?${q}` : ""}`, { headers: authHeaders(token) });
+  },
+  createMemory(
+    token: string,
+    body: {
+      content: string;
+      memory_type: string;
+      project_id?: string;
+      auto_approve?: boolean;
+      supersede_id?: string;
+    },
+  ) {
+    return request<MemoryItem>("/memories", {
+      method: "POST",
+      headers: authHeaders(token),
+      body: JSON.stringify(body),
+    });
+  },
+  reviewMemory(token: string, memoryId: string, status: "approved" | "rejected") {
+    return request<MemoryItem>(`/memories/${memoryId}/review`, {
+      method: "POST",
+      headers: authHeaders(token),
+      body: JSON.stringify({ status }),
+    });
+  },
+  revokeMemory(token: string, memoryId: string) {
+    return request<MemoryItem>(`/memories/${memoryId}/revoke`, {
+      method: "POST",
+      headers: authHeaders(token),
+    });
+  },
 };
 
 export const ROLE_LABELS: Record<string, string> = {
@@ -154,4 +212,17 @@ export const STATUS_LABELS: Record<string, string> = {
   active: "进行中",
   archived: "已归档",
   idle: "空闲",
+  pending: "待审核",
+  approved: "已通过",
+  rejected: "已拒绝",
+  revoked: "已撤销",
+};
+
+export const MEMORY_TYPE_LABELS: Record<string, string> = {
+  note: "笔记",
+  experience: "经验",
+  preference: "偏好",
+  verified_fact: "已验证事实",
+  policy: "策略",
+  task_context: "任务上下文",
 };
