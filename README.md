@@ -2,8 +2,8 @@
 
 企业级多 Agent 协作管理平台：统一调度、共享记忆、企业知识库、复杂工作流、监控评测与企业级治理。
 
-> **当前阶段：P0 项目初始化（架构与工程骨架）**  
-> 按阶段交付，**请先确认后再进入 P1**。本仓库此时不含可运行业务 API 实现，避免一次生成全量代码。
+> **当前阶段：P0 项目初始化（架构与工程骨架 + 前端预览页）**  
+> 按阶段交付，**请先确认后再进入 P1**。业务 API 尚未实现；`frontend/` 提供 P0 架构预览页便于评审。
 
 ## 我们在做什么
 
@@ -74,7 +74,18 @@
 当前 Cursor Cloud 环境检查结果：[`docs/environment-check.md`](docs/environment-check.md)  
 （该 VM **无 Docker**；完整联调请在 Windows Docker Desktop 或 Linux 主机进行。）
 
-## 快速开始（P0 之后）
+## 快速开始
+
+### P0 前端预览（当前可用）
+
+```bash
+cd frontend
+npm install
+npm run dev -- --port 3847
+# 打开 http://127.0.0.1:3847
+```
+
+### 后端（P1 起）
 
 ```bash
 # 1. 克隆后复制环境变量
@@ -86,15 +97,13 @@ cp .env.example .env
 uv venv && source .venv/bin/activate
 uv pip install -e ".[dev]"
 
-# 3. P1 起：启动 PostgreSQL
+# 3. 启动 PostgreSQL
 # docker compose -f docker/docker-compose.yml up -d
 
-# 4. P1 起：迁移与启动 API
+# 4. 迁移与启动 API
 # alembic upgrade head
 # uvicorn backend.api.main:app --host 0.0.0.0 --port 8741
 ```
-
-P0 阶段以上 API 命令尚不可用，属预期行为。
 
 ## 配置与安全
 
