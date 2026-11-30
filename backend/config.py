@@ -36,6 +36,10 @@ class Settings(BaseSettings):
     mem0_mode: str = "library"  # library | platform | disabled
     mem0_api_key: str = ""
 
+    ragflow_base_url: str = "http://localhost:9380"
+    ragflow_api_key: str = ""
+    ragflow_timeout_seconds: int = 30
+
     jwt_algorithm: str = "HS256"
     jwt_access_token_expire_minutes: int = 60
     cors_origins: str = "http://localhost:3847,http://127.0.0.1:3847"

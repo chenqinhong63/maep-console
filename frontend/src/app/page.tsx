@@ -4,6 +4,9 @@ import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import {
   Agent,
   api,
+  KnowledgeBase,
+  KnowledgeDocument,
+  KnowledgeHit,
   MEMORY_TYPE_LABELS,
   MemoryHit,
   Project,
@@ -38,7 +41,14 @@ export default function HomePage() {
   const [subtasks, setSubtasks] = useState<Subtask[]>([]);
   const [memories, setMemories] = useState<MemoryHit[]>([]);
   const [memoryQuery, setMemoryQuery] = useState("");
-  const [activeTab, setActiveTab] = useState<"tasks" | "agents" | "report" | "memories">("tasks");
+  const [knowledgeBases, setKnowledgeBases] = useState<KnowledgeBase[]>([]);
+  const [selectedKbId, setSelectedKbId] = useState("");
+  const [kbDocuments, setKbDocuments] = useState<KnowledgeDocument[]>([]);
+  const [knowledgeHits, setKnowledgeHits] = useState<KnowledgeHit[]>([]);
+  const [knowledgeQuery, setKnowledgeQuery] = useState("");
+  const [activeTab, setActiveTab] = useState<
+    "tasks" | "agents" | "report" | "memories" | "knowledge"
+  >("tasks");
 
   const selectedTask = useMemo(
     () => tasks.find((t) => t.id === selectedTaskId) || null,
@@ -54,7 +64,23 @@ export default function HomePage() {
     setAgents([]);
     setSubtasks([]);
     setMemories([]);
+    setKnowledgeBases([]);
+    setKbDocuments([]);
+    setKnowledgeHits([]);
   }, []);
+
+  const refreshKnowledge = useCallback(async (tok: string, projectId?: string, kbId?: string) => {
+    const bases = await api.listKnowledgeBases(tok, projectId || undefined);
+    setKnowledgeBases(bases);
+    const activeKb = kbId || selectedKbId || bases[0]?.id || "";
+    if (!selectedKbId && bases[0]?.id) setSelectedKbId(bases[0].id);
+    if (activeKb) {
+      const docs = await api.listKnowledgeDocuments(tok, activeKb);
+      setKbDocuments(docs);
+    } else {
+      setKbDocuments([]);
+    }
+  }, [selectedKbId]);
 
   const refreshMemories = useCallback(
     async (tok: string, projectId?: string, q?: string) => {
@@ -77,7 +103,8 @@ export default function HomePage() {
     const t = await api.listTasks(tok, projectId || undefined);
     setTasks(t);
     await refreshMemories(tok, projectId || undefined, memoryQuery);
-  }, [selectedProjectId, refreshMemories, memoryQuery]);
+    await refreshKnowledge(tok, projectId || undefined);
+  }, [selectedProjectId, refreshMemories, memoryQuery, refreshKnowledge]);
 
   useEffect(() => {
     const saved = localStorage.getItem(TOKEN_KEY);
@@ -382,6 +409,7 @@ export default function HomePage() {
                     ["agents", "角色说明"],
                     ["report", "执行结果"],
                     ["memories", "共享记忆"],
+                    ["knowledge", "知识库"],
                   ] as const
                 ).map(([tab, label]) => (
                   <button
@@ -392,6 +420,11 @@ export default function HomePage() {
                       if (tab === "memories" && token) {
                         refreshMemories(token, selectedProjectId || undefined, memoryQuery).catch(
                           (e) => setError(e.message),
+                        );
+                      }
+                      if (tab === "knowledge" && token) {
+                        refreshKnowledge(token, selectedProjectId || undefined).catch((e) =>
+                          setError(e.message),
                         );
                       }
                     }}
@@ -639,6 +672,175 @@ export default function HomePage() {
                     <li className="text-sm text-[var(--muted)]">暂无记忆。可手动写入，或运行流水线由智能体沉淀。</li>
                   )}
                 </ul>
+              </div>
+            )}
+
+            {activeTab === "knowledge" && (
+              <div className="mt-5 space-y-4">
+                <p className="text-sm text-[var(--muted)]">
+                  企业知识库（RAGFlow 适配；无服务时本地检索）。上传文档后可检索并带来源引用；Knowledge 智能体也会在流水线中调用。
+                </p>
+
+                <div className="grid gap-4 lg:grid-cols-2">
+                  <form
+                    className="space-y-2 rounded-lg border border-[var(--line)] bg-[var(--bg-1)]/40 p-4"
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      if (!token) return;
+                      const form = e.currentTarget;
+                      const fd = new FormData(form);
+                      setBusy(true);
+                      setError(null);
+                      try {
+                        const kb = await api.createKnowledgeBase(token, {
+                          name: String(fd.get("name") || ""),
+                          description: String(fd.get("description") || "") || undefined,
+                          project_id: selectedProjectId || undefined,
+                        });
+                        setSelectedKbId(kb.id);
+                        form.reset();
+                        await refreshKnowledge(token, selectedProjectId || undefined, kb.id);
+                      } catch (err) {
+                        setError(err instanceof Error ? err.message : "创建知识库失败");
+                      } finally {
+                        setBusy(false);
+                      }
+                    }}
+                  >
+                    <h3 className="text-sm font-medium text-[var(--accent)]">创建知识库</h3>
+                    <input name="name" required placeholder="知识库名称" className="field" />
+                    <input name="description" placeholder="描述（可选）" className="field" />
+                    <button type="submit" className="btn-primary" disabled={busy}>
+                      创建
+                    </button>
+                  </form>
+
+                  <form
+                    className="space-y-2 rounded-lg border border-[var(--line)] bg-[var(--bg-1)]/40 p-4"
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      if (!token || !selectedKbId) return;
+                      const form = e.currentTarget;
+                      const fd = new FormData(form);
+                      setBusy(true);
+                      setError(null);
+                      try {
+                        await api.uploadKnowledgeDocument(token, selectedKbId, {
+                          name: String(fd.get("name") || "文档.txt"),
+                          content: String(fd.get("content") || ""),
+                        });
+                        form.reset();
+                        await refreshKnowledge(token, selectedProjectId || undefined, selectedKbId);
+                      } catch (err) {
+                        setError(err instanceof Error ? err.message : "上传失败");
+                      } finally {
+                        setBusy(false);
+                      }
+                    }}
+                  >
+                    <h3 className="text-sm font-medium text-[var(--accent)]">上传文档</h3>
+                    <select
+                      className="field"
+                      value={selectedKbId}
+                      onChange={(e) => {
+                        setSelectedKbId(e.target.value);
+                        if (token) {
+                          refreshKnowledge(token, selectedProjectId || undefined, e.target.value).catch(
+                            (err) => setError(err.message),
+                          );
+                        }
+                      }}
+                    >
+                      <option value="">选择知识库</option>
+                      {knowledgeBases.map((kb) => (
+                        <option key={kb.id} value={kb.id}>
+                          {kb.name}
+                        </option>
+                      ))}
+                    </select>
+                    <input name="name" required placeholder="文档名称" className="field" disabled={!selectedKbId} />
+                    <textarea
+                      name="content"
+                      required
+                      rows={4}
+                      placeholder="粘贴文档正文（中文）"
+                      className="field resize-y"
+                      disabled={!selectedKbId}
+                    />
+                    <button type="submit" className="btn-primary" disabled={busy || !selectedKbId}>
+                      上传并解析
+                    </button>
+                  </form>
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  <input
+                    value={knowledgeQuery}
+                    onChange={(e) => setKnowledgeQuery(e.target.value)}
+                    placeholder="检索问题，例如：住宿标准"
+                    className="field max-w-md"
+                  />
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    disabled={!token || busy}
+                    onClick={async () => {
+                      if (!token || !knowledgeQuery.trim()) return;
+                      setBusy(true);
+                      setError(null);
+                      try {
+                        const hits = await api.retrieveKnowledge(token, {
+                          query: knowledgeQuery,
+                          knowledge_base_id: selectedKbId || undefined,
+                          project_id: selectedProjectId || undefined,
+                        });
+                        setKnowledgeHits(hits);
+                      } catch (err) {
+                        setError(err instanceof Error ? err.message : "检索失败");
+                      } finally {
+                        setBusy(false);
+                      }
+                    }}
+                  >
+                    检索（含引用）
+                  </button>
+                </div>
+
+                <div className="grid gap-4 lg:grid-cols-2">
+                  <div>
+                    <h3 className="text-sm font-medium text-[var(--accent)]">文档列表</h3>
+                    <ul className="mt-2 space-y-2">
+                      {kbDocuments.map((d) => (
+                        <li key={d.id} className="rounded-md border border-[var(--line)] px-3 py-2 text-sm">
+                          <div className="flex justify-between gap-2">
+                            <span>{d.name}</span>
+                            <span className="text-xs text-[var(--muted)]">{statusText(d.parse_status)}</span>
+                          </div>
+                          <p className="mt-1 text-xs text-[var(--muted)] line-clamp-2">{d.content_preview}</p>
+                        </li>
+                      ))}
+                      {kbDocuments.length === 0 && (
+                        <li className="text-sm text-[var(--muted)]">暂无文档。</li>
+                      )}
+                    </ul>
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-medium text-[var(--accent)]">检索结果 / 引用</h3>
+                    <ul className="mt-2 space-y-2">
+                      {knowledgeHits.map((h, idx) => (
+                        <li key={`${h.citation.document_id}-${idx}`} className="rounded-md border border-[var(--line)] px-3 py-2 text-sm">
+                          <p className="text-[var(--text)]">{h.content}</p>
+                          <p className="mt-1 text-xs text-[var(--muted)]">
+                            引用来源：{h.citation.document_name} · 分 {h.citation.score.toFixed(2)}
+                          </p>
+                        </li>
+                      ))}
+                      {knowledgeHits.length === 0 && (
+                        <li className="text-sm text-[var(--muted)]">上传文档后发起检索，将显示带来源的片段。</li>
+                      )}
+                    </ul>
+                  </div>
+                </div>
               </div>
             )}
           </div>

@@ -293,3 +293,40 @@ class ToolRegistry(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     tool_type: Mapped[str] = mapped_column(String(50), nullable=False)
     config: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
     enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+
+
+class KnowledgeBase(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    __tablename__ = "knowledge_bases"
+    __table_args__ = (Index("ix_knowledge_bases_org", "organization_id"),)
+
+    organization_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False
+    )
+    project_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("projects.id", ondelete="SET NULL"), nullable=True
+    )
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    status: Mapped[str] = mapped_column(String(50), nullable=False, default="active")
+    ragflow_dataset_id: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
+
+    documents: Mapped[list[KnowledgeDocument]] = relationship(back_populates="knowledge_base")
+
+
+class KnowledgeDocument(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    __tablename__ = "knowledge_documents"
+    __table_args__ = (Index("ix_knowledge_documents_kb_status", "knowledge_base_id", "parse_status"),)
+
+    knowledge_base_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("knowledge_bases.id", ondelete="CASCADE"), nullable=False
+    )
+    name: Mapped[str] = mapped_column(String(300), nullable=False)
+    content: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    parse_status: Mapped[str] = mapped_column(String(50), nullable=False, default="pending")
+    ragflow_document_id: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
+    error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    metadata_: Mapped[dict[str, Any]] = mapped_column(
+        "metadata", JSONB, default=dict, server_default="{}"
+    )
+
+    knowledge_base: Mapped[KnowledgeBase] = relationship(back_populates="documents")

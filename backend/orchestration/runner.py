@@ -12,9 +12,10 @@ from sqlalchemy.orm import Session
 from backend.agents.registry import registry
 from backend.database.models import Agent, AgentMessage, AgentRun, Subtask, Task
 from backend.orchestration.checkpointer import open_checkpointer
-from backend.orchestration.context import memory_tool_var
+from backend.orchestration.context import knowledge_tool_var, memory_tool_var
 from backend.orchestration.graph import build_graph
 from backend.services.audit import write_audit
+from backend.tools.knowledge_tool import KnowledgeTool
 from backend.tools.memory_tool import MemoryTool
 
 
@@ -104,7 +105,8 @@ def run_task(
         "status": "RUNNING",
     }
 
-    token = memory_tool_var.set(MemoryTool(db))
+    mem_token = memory_tool_var.set(MemoryTool(db))
+    know_token = knowledge_tool_var.set(KnowledgeTool(db))
     try:
         with open_checkpointer() as checkpointer:
             app = build_graph(checkpointer=checkpointer)
@@ -115,7 +117,8 @@ def run_task(
             else:
                 result = app.invoke(initial, config=config)
     finally:
-        memory_tool_var.reset(token)
+        knowledge_tool_var.reset(know_token)
+        memory_tool_var.reset(mem_token)
 
     # Persist plan as subtasks
     plan = result.get("plan") or {}

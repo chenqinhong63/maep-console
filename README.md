@@ -2,8 +2,8 @@
 
 企业级多 Agent 协作管理平台：统一调度、共享记忆、企业知识库、复杂工作流、监控评测与企业级治理。
 
-> **当前阶段：P3 共享记忆**  
-> MemoryService + Mem0 适配（本地回退）、治理（版本/冲突/审核/撤销），中文工作台可检索共享记忆。
+> **当前阶段：P4 知识库**  
+> RAGFlow 适配（本地回退）、文档上传/检索带 citation，中文工作台「知识库」面板可用。
 
 ## 我们在做什么
 
@@ -79,6 +79,9 @@ pytest -q
 | GET/POST | `/memories` | 搜索 / 写入共享记忆 |
 | POST | `/memories/{id}/review` | 审核通过/拒绝 |
 | POST | `/memories/{id}/revoke` | 撤销记忆 |
+| GET/POST | `/knowledge/bases` | 知识库列表 / 创建 |
+| POST | `/knowledge/bases/{id}/documents` | 上传文档 |
+| POST | `/knowledge/retrieve` | 检索（含 citation） |
 
 ## 阶段状态
 
@@ -86,10 +89,10 @@ pytest -q
 - [x] P1 后端和数据库  
 - [x] P2 多 Agent 核心（Mock + 中文工作台）  
 - [x] P3 共享记忆  
-- [ ] P4 知识库  
+- [x] P4 知识库  
 - [ ] P5 监控评测  
 - [ ] P6 企业级能力  
 - [ ] P7 Web 前端增强  
 - [ ] P8 部署  
 
-确认后进入 P4。
+确认后进入 P5。

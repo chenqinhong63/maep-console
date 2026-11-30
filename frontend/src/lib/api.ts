@@ -66,6 +66,34 @@ export type MemoryHit = {
   memory: MemoryItem;
 };
 
+export type KnowledgeBase = {
+  id: string;
+  name: string;
+  description: string | null;
+  status: string;
+  project_id: string | null;
+};
+
+export type KnowledgeDocument = {
+  id: string;
+  knowledge_base_id: string;
+  name: string;
+  parse_status: string;
+  content_preview: string;
+  error: string | null;
+};
+
+export type KnowledgeHit = {
+  content: string;
+  citation: {
+    document_id: string;
+    document_name: string;
+    knowledge_base_id: string;
+    snippet: string;
+    score: number;
+  };
+};
+
 type TokenBundle = { access_token: string; user: User };
 
 function authHeaders(token?: string | null): HeadersInit {
@@ -189,6 +217,46 @@ export const api = {
       headers: authHeaders(token),
     });
   },
+  listKnowledgeBases(token: string, projectId?: string) {
+    const q = projectId ? `?project_id=${projectId}` : "";
+    return request<KnowledgeBase[]>(`/knowledge/bases${q}`, { headers: authHeaders(token) });
+  },
+  createKnowledgeBase(
+    token: string,
+    body: { name: string; description?: string; project_id?: string },
+  ) {
+    return request<KnowledgeBase>("/knowledge/bases", {
+      method: "POST",
+      headers: authHeaders(token),
+      body: JSON.stringify(body),
+    });
+  },
+  listKnowledgeDocuments(token: string, kbId: string) {
+    return request<KnowledgeDocument[]>(`/knowledge/bases/${kbId}/documents`, {
+      headers: authHeaders(token),
+    });
+  },
+  uploadKnowledgeDocument(
+    token: string,
+    kbId: string,
+    body: { name: string; content: string },
+  ) {
+    return request<KnowledgeDocument>(`/knowledge/bases/${kbId}/documents`, {
+      method: "POST",
+      headers: authHeaders(token),
+      body: JSON.stringify(body),
+    });
+  },
+  retrieveKnowledge(
+    token: string,
+    body: { query: string; knowledge_base_id?: string; project_id?: string; top_k?: number },
+  ) {
+    return request<KnowledgeHit[]>("/knowledge/retrieve", {
+      method: "POST",
+      headers: authHeaders(token),
+      body: JSON.stringify(body),
+    });
+  },
 };
 
 export const ROLE_LABELS: Record<string, string> = {
@@ -216,6 +284,8 @@ export const STATUS_LABELS: Record<string, string> = {
   approved: "已通过",
   rejected: "已拒绝",
   revoked: "已撤销",
+  ready: "已就绪",
+  parsing: "解析中",
 };
 
 export const MEMORY_TYPE_LABELS: Record<string, string> = {

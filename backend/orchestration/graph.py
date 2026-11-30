@@ -9,7 +9,7 @@ from langgraph.graph import END, StateGraph
 
 from backend.agents.protocol import AgentRequest
 from backend.agents.registry import registry
-from backend.orchestration.context import get_memory_tool
+from backend.orchestration.context import get_knowledge_tool, get_memory_tool
 from backend.orchestration.state import GraphState
 
 
@@ -83,16 +83,37 @@ def _share_memory(state: GraphState, role: str, output: dict[str, Any]) -> dict[
         return {"memory_hits": hits}
 
     if role == "knowledge":
-        saved = tool.remember(
-            organization_id=org_id,
-            content=f"【知识记忆】与目标相关的内部摘录：{goal}",
-            memory_type="note",
-            project_id=project_id,
-            task_id=task_id,
-            source_agent="knowledge",
-            auto_approve=True,
-        )
-        return {"memory_write": saved}
+        know = get_knowledge_tool()
+        citations: list[dict[str, Any]] = []
+        if know is not None:
+            citations = know.retrieve(
+                organization_id=org_id,
+                query=goal,
+                project_id=project_id,
+                top_k=3,
+            )
+        saved = None
+        if tool is not None and citations:
+            saved = tool.remember(
+                organization_id=org_id,
+                content=f"【知识检索】{citations[0]['content']}",
+                memory_type="note",
+                project_id=project_id,
+                task_id=task_id,
+                source_agent="knowledge",
+                auto_approve=True,
+            )
+        elif tool is not None:
+            saved = tool.remember(
+                organization_id=org_id,
+                content=f"【知识记忆】未命中文档，目标摘要：{goal}",
+                memory_type="note",
+                project_id=project_id,
+                task_id=task_id,
+                source_agent="knowledge",
+                auto_approve=True,
+            )
+        return {"knowledge_hits": citations, "memory_write": saved, "citations": citations}
 
     return {}
 
