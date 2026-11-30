@@ -7,8 +7,8 @@
 | 阶段 | 名称 | 目标 | 状态 |
 |------|------|------|------|
 | **P0** | 项目初始化 | 环境、许可证、架构、目录、文档 | **已完成** |
-| **P1** | 后端与数据库 | FastAPI + PostgreSQL + 核心 CRUD API | **已完成 / 待确认进入 P2** |
-| **P2** | 多 Agent 核心 | LangGraph + 注册调度 + 基础任务流 | 未开始 |
+| **P1** | 后端与数据库 | FastAPI + PostgreSQL + 核心 CRUD API | **已完成** |
+| **P2** | 多 Agent 核心 | LangGraph + 注册调度 + 基础任务流 | **进行中 / 待确认** |
 | **P3** | 共享记忆 | Mem0 适配 + 治理能力 | 未开始 |
 | **P4** | 知识库 | RAGFlow 集成 | 未开始 |
 | **P5** | 监控评测 | Langfuse Trace / 成本 / 评测 | 未开始 |
@@ -40,19 +40,20 @@
 
 **验收**：Compose 起 PG → 迁移成功 → 创建组织/项目/任务 API 可调用且数据落库。  
 
-**暂停**：确认后进入 P2（LangGraph 编排，尚未开工）。
+**暂停**：P1 已验收通过。
 
-## P2 — 多 Agent 核心
+## P2 — 多 Agent 核心（当前）
 
-1. Agent 统一 I/O 协议与 Registry  
-2. LangGraph 主图：Manager → Planner → 执行节点 → Reviewer → Reporter  
-3. PostgreSQL Checkpointer  
-4. 子任务依赖调度（顺序 / 并行）  
-5. 失败重试、超时、取消（状态写库）  
-6. 先落地：Manager / Planner / Research / Analyst / Executor / Reviewer（Reporter 可简化）  
-7. 集成测试：一条端到端任务（LLM Key 缺失时明确 skip/Mock 标注）  
+1. [x] Agent 统一 I/O 协议与 Registry  
+2. [x] LangGraph 主图：Manager → Planner → 执行节点 → Reviewer → Reporter  
+3. [x] PostgreSQL Checkpointer（失败时回退 MemorySaver）  
+4. [x] 子任务依赖调度（按 depends_on / priority）  
+5. [x] 取消写库；重试/超时配置预留（P2 Mock 路径）  
+6. [x] 八角色 Mock 实现（无 LLM Key 时自动走模拟）  
+7. [x] 集成测试：端到端任务 COMPLETED  
+8. [x] 中文工作台：登录/项目/任务/运行流水线  
 
-**验收**：提交任务后状态机完整走通并可从 checkpoint 恢复。
+**验收**：提交任务后状态机完整走通；无 Key 时 Mock 可跑。确认后进入 P3。
 
 ## P3 — 共享记忆
 

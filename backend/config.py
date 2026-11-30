@@ -28,6 +28,10 @@ class Settings(BaseSettings):
     database_url: str = (
         "postgresql+psycopg://maep:maep_dev_password@127.0.0.1:5432/maep"
     )
+    langgraph_checkpoint_url: str = (
+        "postgresql://maep:maep_dev_password@127.0.0.1:5432/maep"
+    )
+    orchestration_use_memory_checkpointer: bool = False
 
     jwt_algorithm: str = "HS256"
     jwt_access_token_expire_minutes: int = 60

@@ -15,8 +15,8 @@ const noto = Noto_Sans_SC({
 });
 
 export const metadata: Metadata = {
-  title: "Multi-Agent Enterprise Platform",
-  description: "企业级多 Agent 协作管理平台 — P0 架构预览",
+  title: "多智能体企业平台",
+  description: "企业级多 Agent 协作管理平台 — 中文工作台",
 };
 
 export default function RootLayout({

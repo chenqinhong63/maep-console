@@ -11,8 +11,10 @@ from sqlalchemy.orm import Session
 
 from backend.api.deps import get_current_user
 from backend.api.middleware import client_ip
-from backend.database.models import Project, Task, User
+from backend.database.models import AgentRun, Project, Subtask, Task, User
 from backend.database.session import get_db
+from backend.orchestration.runner import cancel_task, run_task
+from backend.schemas.orchestration import AgentRunOut, SubtaskOut, TaskRunRequest
 from backend.schemas.task import TaskCreate, TaskOut, TaskUpdate
 from backend.services.audit import write_audit
 
@@ -144,3 +146,70 @@ def delete_task(
     )
     db.delete(task)
     db.commit()
+
+
+@router.post("/{task_id}/run", response_model=TaskOut)
+def execute_task(
+    task_id: UUID,
+    body: TaskRunRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> Task:
+    task = db.get(Task, task_id)
+    if task is None or task.organization_id != user.organization_id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="任务不存在")
+    try:
+        return run_task(
+            db,
+            task_id=task.id,
+            actor_user_id=user.id,
+            locale=body.locale or "zh-CN",
+            resume=body.resume,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+
+@router.post("/{task_id}/cancel", response_model=TaskOut)
+def cancel_task_endpoint(
+    task_id: UUID,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> Task:
+    task = db.get(Task, task_id)
+    if task is None or task.organization_id != user.organization_id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="任务不存在")
+    try:
+        return cancel_task(db, task_id=task.id, actor_user_id=user.id)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+
+@router.get("/{task_id}/subtasks", response_model=list[SubtaskOut])
+def list_subtasks(
+    task_id: UUID,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> list[Subtask]:
+    task = db.get(Task, task_id)
+    if task is None or task.organization_id != user.organization_id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="任务不存在")
+    return list(
+        db.scalars(select(Subtask).where(Subtask.task_id == task_id).order_by(Subtask.priority)).all()
+    )
+
+
+@router.get("/{task_id}/runs", response_model=list[AgentRunOut])
+def list_runs(
+    task_id: UUID,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> list[AgentRun]:
+    task = db.get(Task, task_id)
+    if task is None or task.organization_id != user.organization_id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="任务不存在")
+    return list(
+        db.scalars(
+            select(AgentRun).where(AgentRun.task_id == task_id).order_by(AgentRun.created_at)
+        ).all()
+    )

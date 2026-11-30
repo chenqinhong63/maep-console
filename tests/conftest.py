@@ -18,6 +18,7 @@ TEST_DATABASE_URL = os.environ.get(
     "postgresql+psycopg://maep:maep_dev_password@127.0.0.1:5432/maep_test",
 )
 os.environ["DATABASE_URL"] = TEST_DATABASE_URL
+os.environ["ORCHESTRATION_USE_MEMORY_CHECKPOINTER"] = "true"
 os.environ.setdefault(
     "APP_SECRET_KEY",
     "test-secret-key-not-for-production-use",

@@ -1,323 +1,493 @@
-const agents = [
-  { role: "Manager", desc: "接收任务、分配、跟踪、失败重派与汇总" },
-  { role: "Planner", desc: "拆解子任务、依赖关系与优先级" },
-  { role: "Research", desc: "检索资料并输出结构化研究报告" },
-  { role: "Analyst", desc: "数据分析、趋势识别与指标计算" },
-  { role: "Executor", desc: "调用 MCP / API，执行业务操作" },
-  { role: "Reviewer", desc: "审核结果、来源与完成度" },
-  { role: "Knowledge", desc: "RAGFlow 知识检索与整理" },
-  { role: "Reporter", desc: "汇总并生成 Markdown / PDF / Excel" },
-];
+"use client";
 
-const stack = [
-  { name: "LangGraph", license: "MIT", ver: "1.2.x", use: "编排与 Checkpoint" },
-  { name: "Mem0", license: "Apache-2.0", ver: "2.2.x", use: "长期语义记忆" },
-  { name: "RAGFlow", license: "Apache-2.0", ver: "v1.0", use: "企业知识库" },
-  { name: "PostgreSQL", license: "PostgreSQL", ver: "16", use: "业务与审计" },
-  { name: "Langfuse", license: "MIT 核心", ver: "SDK 5.x", use: "追踪与评测" },
-  { name: "FastAPI", license: "MIT", ver: "0.165+", use: "后端 API" },
-];
+import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import {
+  Agent,
+  api,
+  Project,
+  ROLE_LABELS,
+  STATUS_LABELS,
+  Subtask,
+  Task,
+  User,
+} from "@/lib/api";
 
-const envRows = [
-  { tool: "Python", status: "ok", detail: "3.12.3" },
-  { tool: "Git", status: "ok", detail: "2.43.0" },
-  { tool: "Node.js", status: "ok", detail: "v22.x" },
-  { tool: "Docker", status: "warn", detail: "当前 Cloud VM 不可用" },
-  { tool: "PostgreSQL 客户端", status: "warn", detail: "P1 由 Compose 提供" },
-  { tool: "Redis", status: "skip", detail: "第一版暂缓" },
-];
+const TOKEN_KEY = "maep_token";
 
-const phases = [
-  { id: "P0", title: "项目初始化", state: "done", note: "架构 / 目录 / 文档" },
-  { id: "P1", title: "后端和数据库", state: "next", note: "FastAPI + PostgreSQL" },
-  { id: "P2", title: "多 Agent 核心", state: "todo", note: "LangGraph 调度" },
-  { id: "P3", title: "共享记忆", state: "todo", note: "Mem0 + 治理" },
-  { id: "P4", title: "知识库", state: "todo", note: "RAGFlow" },
-  { id: "P5", title: "监控评测", state: "todo", note: "Langfuse" },
-  { id: "P6", title: "企业级能力", state: "todo", note: "审批 / RBAC / 审计" },
-  { id: "P7", title: "Web 前端", state: "todo", note: "完整管理工作台" },
-  { id: "P8", title: "部署", state: "todo", note: "Compose / 备份" },
-];
+type Mode = "login" | "register";
 
-const risks = [
-  "Cloud VM 无 Docker，完整联调需本机或 Linux 主机",
-  "RAGFlow 资源占用高，独立部署并在 P4 接入",
-  "Mem0 治理不足：版本/审批由本平台 memories 表承担",
-  "Langfuse 仅用 OSS；审计自建，不用 EE",
-  "Redis 许可待评估，第一版禁用",
-];
-
-function StatusDot({ status }: { status: string }) {
-  const color =
-    status === "ok" || status === "done"
-      ? "bg-[var(--ok)]"
-      : status === "warn" || status === "next"
-        ? "bg-[var(--warn)]"
-        : status === "skip"
-          ? "bg-[var(--muted)]"
-          : "bg-[var(--accent-2)]/50";
-  return <span className={`inline-block h-2 w-2 rounded-full ${color}`} />;
+function statusText(code: string) {
+  return STATUS_LABELS[code] || code;
 }
 
 export default function HomePage() {
+  const [token, setToken] = useState<string | null>(null);
+  const [user, setUser] = useState<User | null>(null);
+  const [bootstrapping, setBootstrapping] = useState(true);
+  const [mode, setMode] = useState<Mode>("login");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [tasks, setTasks] = useState<Task[]>([]);
+  const [agents, setAgents] = useState<Agent[]>([]);
+  const [selectedProjectId, setSelectedProjectId] = useState<string>("");
+  const [selectedTaskId, setSelectedTaskId] = useState<string>("");
+  const [subtasks, setSubtasks] = useState<Subtask[]>([]);
+  const [activeTab, setActiveTab] = useState<"tasks" | "agents" | "report">("tasks");
+
+  const selectedTask = useMemo(
+    () => tasks.find((t) => t.id === selectedTaskId) || null,
+    [tasks, selectedTaskId],
+  );
+
+  const logout = useCallback(() => {
+    localStorage.removeItem(TOKEN_KEY);
+    setToken(null);
+    setUser(null);
+    setProjects([]);
+    setTasks([]);
+    setAgents([]);
+    setSubtasks([]);
+  }, []);
+
+  const refreshWorkspace = useCallback(async (tok: string) => {
+    const [p, a] = await Promise.all([api.listProjects(tok), api.listAgents(tok)]);
+    setProjects(p);
+    setAgents(a);
+    const projectId = selectedProjectId || p[0]?.id || "";
+    if (!selectedProjectId && p[0]?.id) setSelectedProjectId(p[0].id);
+    const t = await api.listTasks(tok, projectId || undefined);
+    setTasks(t);
+  }, [selectedProjectId]);
+
+  useEffect(() => {
+    const saved = localStorage.getItem(TOKEN_KEY);
+    if (!saved) {
+      setBootstrapping(false);
+      return;
+    }
+    api
+      .me(saved)
+      .then(async (u) => {
+        setToken(saved);
+        setUser(u);
+        await refreshWorkspace(saved);
+      })
+      .catch(() => localStorage.removeItem(TOKEN_KEY))
+      .finally(() => setBootstrapping(false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (!token || !selectedProjectId) return;
+    api.listTasks(token, selectedProjectId).then(setTasks).catch((e) => setError(e.message));
+  }, [token, selectedProjectId]);
+
+  async function onAuth(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setError(null);
+    setBusy(true);
+    const fd = new FormData(e.currentTarget);
+    try {
+      const bundle =
+        mode === "login"
+          ? await api.login({
+              email: String(fd.get("email") || ""),
+              password: String(fd.get("password") || ""),
+            })
+          : await api.register({
+              organization_name: String(fd.get("organization_name") || ""),
+              organization_slug: String(fd.get("organization_slug") || ""),
+              email: String(fd.get("email") || ""),
+              password: String(fd.get("password") || ""),
+              display_name: String(fd.get("display_name") || ""),
+            });
+      localStorage.setItem(TOKEN_KEY, bundle.access_token);
+      setToken(bundle.access_token);
+      setUser(bundle.user);
+      await refreshWorkspace(bundle.access_token);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "认证失败");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function createProject(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!token) return;
+    const fd = new FormData(e.currentTarget);
+    setBusy(true);
+    setError(null);
+    try {
+      const project = await api.createProject(token, {
+        name: String(fd.get("name") || ""),
+        description: String(fd.get("description") || "") || undefined,
+      });
+      setProjects((prev) => [project, ...prev]);
+      setSelectedProjectId(project.id);
+      e.currentTarget.reset();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "创建项目失败");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function createTask(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!token || !selectedProjectId) return;
+    const fd = new FormData(e.currentTarget);
+    setBusy(true);
+    setError(null);
+    try {
+      const task = await api.createTask(token, {
+        project_id: selectedProjectId,
+        title: String(fd.get("title") || ""),
+        goal: String(fd.get("goal") || ""),
+      });
+      setTasks((prev) => [task, ...prev]);
+      setSelectedTaskId(task.id);
+      e.currentTarget.reset();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "创建任务失败");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function runSelectedTask() {
+    if (!token || !selectedTaskId) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const task = await api.runTask(token, selectedTaskId);
+      setTasks((prev) => prev.map((t) => (t.id === task.id ? task : t)));
+      const subs = await api.listSubtasks(token, task.id);
+      setSubtasks(subs);
+      setActiveTab("report");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "执行失败");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function openTask(taskId: string) {
+    setSelectedTaskId(taskId);
+    if (!token) return;
+    try {
+      const subs = await api.listSubtasks(token, taskId);
+      setSubtasks(subs);
+    } catch {
+      setSubtasks([]);
+    }
+  }
+
+  if (bootstrapping) {
+    return (
+      <main className="grid min-h-screen place-items-center text-[var(--muted)]">
+        正在加载工作台…
+      </main>
+    );
+  }
+
+  if (!token || !user) {
+    return (
+      <main className="relative min-h-screen overflow-hidden">
+        <div className="pointer-events-none absolute inset-0 grid-noise" />
+        <div className="relative z-10 mx-auto flex min-h-screen max-w-6xl flex-col justify-center px-6 py-12 md:px-10">
+          <div className="animate-rise max-w-xl">
+            <p className="mb-3 text-xs tracking-[0.2em] text-[var(--accent)]">多智能体企业平台</p>
+            <h1 className="font-[family-name:var(--font-display)] text-4xl font-semibold leading-tight md:text-5xl">
+              中文协作工作台
+            </h1>
+            <p className="mt-4 text-base text-[var(--muted)] md:text-lg">
+              统一调度、任务编排与 Agent 角色管理。注册组织后即可创建项目、提交任务并运行多智能体流水线。
+            </p>
+          </div>
+
+          <form
+            onSubmit={onAuth}
+            className="animate-rise-delay-1 mt-10 w-full max-w-md space-y-3 rounded-2xl border border-[var(--line)] bg-[var(--bg-2)]/70 p-6 backdrop-blur"
+          >
+            <div className="flex gap-2 text-sm">
+              <button
+                type="button"
+                className={`rounded-md px-3 py-1.5 ${mode === "login" ? "bg-[var(--accent)] text-[#042f2e]" : "text-[var(--muted)]"}`}
+                onClick={() => setMode("login")}
+              >
+                登录
+              </button>
+              <button
+                type="button"
+                className={`rounded-md px-3 py-1.5 ${mode === "register" ? "bg-[var(--accent)] text-[#042f2e]" : "text-[var(--muted)]"}`}
+                onClick={() => setMode("register")}
+              >
+                注册组织
+              </button>
+            </div>
+
+            {mode === "register" && (
+              <>
+                <input
+                  name="organization_name"
+                  required
+                  placeholder="组织名称"
+                  className="field"
+                />
+                <input
+                  name="organization_slug"
+                  required
+                  pattern="[a-z0-9-]+"
+                  placeholder="组织标识（小写字母/数字/短横线）"
+                  className="field"
+                />
+                <input name="display_name" required placeholder="显示名称" className="field" />
+              </>
+            )}
+            <input name="email" type="email" required placeholder="邮箱" className="field" />
+            <input
+              name="password"
+              type="password"
+              required
+              minLength={8}
+              placeholder="密码（至少 8 位）"
+              className="field"
+            />
+            {error && <p className="text-sm text-[var(--danger)]">{error}</p>}
+            <button
+              type="submit"
+              disabled={busy}
+              className="w-full rounded-md bg-[var(--accent)] px-4 py-2.5 font-medium text-[#042f2e] disabled:opacity-60"
+            >
+              {busy ? "处理中…" : mode === "login" ? "进入工作台" : "创建并进入"}
+            </button>
+            <p className="text-xs text-[var(--muted)]">API：{api.base}</p>
+          </form>
+        </div>
+      </main>
+    );
+  }
+
   return (
     <main className="relative min-h-screen overflow-hidden">
       <div className="pointer-events-none absolute inset-0 grid-noise" />
 
-      <header className="relative z-10 mx-auto flex max-w-6xl items-center justify-between px-6 py-5 md:px-8">
-        <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--line)] bg-[var(--bg-2)] font-[family-name:var(--font-display)] text-sm font-semibold text-[var(--accent)]">
-            MA
-          </div>
-          <div>
-            <p className="font-[family-name:var(--font-display)] text-sm font-semibold tracking-wide text-[var(--text)]">
-              Multi-Agent Enterprise
-            </p>
-            <p className="text-xs text-[var(--muted)]">Platform · 中文优先</p>
-          </div>
+      <header className="relative z-10 mx-auto flex max-w-7xl items-center justify-between px-6 py-5 md:px-8">
+        <div>
+          <p className="font-[family-name:var(--font-display)] text-lg font-semibold tracking-wide">
+            多智能体企业平台
+          </p>
+          <p className="text-xs text-[var(--muted)]">
+            {user.display_name} · {user.email} · {user.role}
+          </p>
         </div>
-        <div className="flex items-center gap-2 rounded-full border border-[var(--line)] bg-[var(--bg-2)]/80 px-3 py-1.5 text-xs text-[var(--accent)]">
-          <StatusDot status="done" />
-          P0 已完成 · 待确认进入 P1
-        </div>
+        <button
+          type="button"
+          onClick={logout}
+          className="rounded-md border border-[var(--line)] px-3 py-1.5 text-sm text-[var(--muted)] hover:text-[var(--text)]"
+        >
+          退出登录
+        </button>
       </header>
 
-      <section className="hero-sweep relative z-10 mx-auto max-w-6xl px-6 pb-10 pt-6 md:px-8 md:pt-10">
-        <div className="animate-rise max-w-3xl">
-          <p className="mb-3 font-[family-name:var(--font-display)] text-xs font-medium uppercase tracking-[0.22em] text-[var(--accent)]">
-            Multi-Agent Enterprise Platform
-          </p>
-          <h1 className="font-[family-name:var(--font-display)] text-4xl font-semibold leading-tight tracking-tight text-[var(--text)] md:text-5xl">
-            企业级多 Agent
-            <br />
-            协作基础设施
-          </h1>
-          <p className="mt-4 max-w-xl text-base leading-relaxed text-[var(--muted)] md:text-lg">
-            统一调度、共享记忆、企业知识库、复杂工作流、监控评测与治理能力。
-            当前页面为 <span className="text-[var(--text)]">P0 架构预览</span>
-            ，展示设计基线与环境结论，业务 API 将在 P1 落地。
-          </p>
-        </div>
-
-        <div className="animate-rise-delay-1 mt-8 flex flex-wrap gap-3 text-sm">
-          <a
-            href="#architecture"
-            className="rounded-md bg-[var(--accent)] px-4 py-2.5 font-medium text-[#042f2e] transition hover:brightness-110"
-          >
-            查看架构
-          </a>
-          <a
-            href="#roadmap"
-            className="rounded-md border border-[var(--line)] bg-[var(--bg-2)]/70 px-4 py-2.5 text-[var(--text)] transition hover:border-[var(--accent)]/40"
-          >
-            阶段路线图
-          </a>
-        </div>
-      </section>
-
-      <section className="relative z-10 mx-auto grid max-w-6xl gap-4 px-6 pb-8 md:grid-cols-4 md:px-8">
-        {[
-          { label: "Agent 角色", value: "8", hint: "统一注册机制" },
-          { label: "数据表设计", value: "14", hint: "UUID + 租户隔离" },
-          { label: "核心开源集成", value: "5+", hint: "SDK / 适配器" },
-          { label: "当前阶段", value: "P0", hint: "等待进入 P1" },
-        ].map((item, i) => (
-          <div
-            key={item.label}
-            className={`rounded-xl border border-[var(--line)] bg-[var(--bg-2)]/55 p-4 backdrop-blur-sm ${
-              i === 0
-                ? "animate-rise-delay-1"
-                : i === 1
-                  ? "animate-rise-delay-2"
-                  : "animate-rise-delay-3"
-            }`}
-          >
-            <p className="text-xs text-[var(--muted)]">{item.label}</p>
-            <p className="mt-2 font-[family-name:var(--font-display)] text-3xl font-semibold text-[var(--text)]">
-              {item.value}
-            </p>
-            <p className="mt-1 text-xs text-[var(--muted)]">{item.hint}</p>
-          </div>
-        ))}
-      </section>
-
-      <section id="architecture" className="relative z-10 mx-auto max-w-6xl px-6 py-8 md:px-8">
-        <h2 className="font-[family-name:var(--font-display)] text-2xl font-semibold">技术架构</h2>
-        <p className="mt-2 max-w-2xl text-sm text-[var(--muted)]">
-          模块化单体：FastAPI 统一 API 面，外部能力经适配器接入，禁止 vendor 整仓源码。
-        </p>
-
-        <div className="mt-6 overflow-x-auto rounded-xl border border-[var(--line)] bg-[var(--bg-2)]/40 p-4 md:p-6">
-          <div className="flex min-w-[640px] flex-col items-stretch gap-3 font-[family-name:var(--font-display)] text-xs md:text-sm">
-            <div className="rounded-lg border border-[var(--accent)]/30 bg-[var(--accent)]/10 px-4 py-3 text-center text-[var(--accent)]">
-              Next.js 管理台（本预览）
-            </div>
-            <div className="flow-pulse mx-auto h-6 w-px bg-[var(--accent)]/50" />
-            <div className="rounded-lg border border-[var(--accent-2)]/30 bg-[var(--accent-2)]/10 px-4 py-3 text-center text-[#b7c9ff]">
-              FastAPI · Auth / RBAC / 审计
-            </div>
-            <div className="flow-pulse mx-auto h-6 w-px bg-[var(--accent-2)]/50" />
-            <div className="grid grid-cols-5 gap-2">
-              {["Orchestration", "Memory", "Knowledge", "Tools", "Monitor"].map((n) => (
-                <div
-                  key={n}
-                  className="rounded-lg border border-[var(--line)] bg-[var(--bg-1)] px-2 py-3 text-center text-[var(--text)]"
-                >
-                  {n}
-                </div>
+      <section className="relative z-10 mx-auto grid max-w-7xl gap-6 px-6 pb-16 md:grid-cols-[280px_1fr] md:px-8">
+        <aside className="space-y-4">
+          <div className="rounded-xl border border-[var(--line)] bg-[var(--bg-2)]/55 p-4">
+            <h2 className="text-sm font-medium text-[var(--accent)]">项目</h2>
+            <ul className="mt-3 space-y-1">
+              {projects.map((p) => (
+                <li key={p.id}>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedProjectId(p.id)}
+                    className={`w-full rounded-md px-2 py-2 text-left text-sm ${
+                      selectedProjectId === p.id
+                        ? "bg-[var(--accent)]/15 text-[var(--accent)]"
+                        : "text-[var(--muted)] hover:bg-[var(--bg-1)]"
+                    }`}
+                  >
+                    {p.name}
+                  </button>
+                </li>
               ))}
-            </div>
-            <div className="flow-pulse mx-auto h-6 w-px bg-[var(--line)]" />
-            <div className="rounded-lg border border-[var(--line)] bg-[var(--bg-0)] px-4 py-3 text-center text-[var(--muted)]">
-              PostgreSQL · 业务表 + LangGraph Checkpoint
-            </div>
-          </div>
-        </div>
-
-        <p className="mt-4 text-sm text-[var(--muted)]">
-          任务流：
-          <span className="text-[var(--text)]">
-            {" "}
-            Manager → Planner → 并行/顺序 Agent → Reviewer → Reporter
-          </span>
-          ，状态持久化于 PostgreSQL，支持审批、重试、取消与 Checkpoint 恢复。
-        </p>
-      </section>
-
-      <section className="relative z-10 mx-auto max-w-6xl px-6 py-8 md:px-8">
-        <h2 className="font-[family-name:var(--font-display)] text-2xl font-semibold">八个 Agent</h2>
-        <p className="mt-2 text-sm text-[var(--muted)]">统一注册与配置；简单操作可降级为 Tool。</p>
-        <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {agents.map((a) => (
-            <article
-              key={a.role}
-              className="rounded-xl border border-[var(--line)] bg-[var(--bg-2)]/45 p-4 transition hover:border-[var(--accent)]/35"
-            >
-              <h3 className="font-[family-name:var(--font-display)] text-base font-semibold text-[var(--accent)]">
-                {a.role}
-              </h3>
-              <p className="mt-2 text-sm leading-relaxed text-[var(--muted)]">{a.desc}</p>
-            </article>
-          ))}
-        </div>
-      </section>
-
-      <section className="relative z-10 mx-auto max-w-6xl px-6 py-8 md:px-8">
-        <div className="grid gap-8 lg:grid-cols-2">
-          <div>
-            <h2 className="font-[family-name:var(--font-display)] text-2xl font-semibold">
-              依赖与许可证
-            </h2>
-            <p className="mt-2 text-sm text-[var(--muted)]">不以 GitHub 开源等同可商用；详见 docs/license-audit.md。</p>
-            <div className="mt-4 overflow-hidden rounded-xl border border-[var(--line)]">
-              <table className="w-full text-left text-sm">
-                <thead className="bg-[var(--bg-2)] text-xs uppercase tracking-wider text-[var(--muted)]">
-                  <tr>
-                    <th className="px-3 py-2 font-medium">组件</th>
-                    <th className="px-3 py-2 font-medium">版本</th>
-                    <th className="px-3 py-2 font-medium">许可</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {stack.map((s) => (
-                    <tr key={s.name} className="border-t border-[var(--line)]">
-                      <td className="px-3 py-2.5">
-                        <div className="text-[var(--text)]">{s.name}</div>
-                        <div className="text-xs text-[var(--muted)]">{s.use}</div>
-                      </td>
-                      <td className="px-3 py-2.5 text-[var(--muted)]">{s.ver}</td>
-                      <td className="px-3 py-2.5 text-[var(--accent)]">{s.license}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+              {projects.length === 0 && (
+                <li className="text-xs text-[var(--muted)]">暂无项目，请先创建。</li>
+              )}
+            </ul>
+            <form onSubmit={createProject} className="mt-4 space-y-2">
+              <input name="name" required placeholder="新项目名称" className="field" />
+              <input name="description" placeholder="描述（可选）" className="field" />
+              <button type="submit" className="btn-secondary w-full" disabled={busy}>
+                创建项目
+              </button>
+            </form>
           </div>
 
-          <div>
-            <h2 className="font-[family-name:var(--font-display)] text-2xl font-semibold">
-              环境检查
-            </h2>
-            <p className="mt-2 text-sm text-[var(--muted)]">Cursor Cloud Agent · Ubuntu 24.04 · 2026-11-30</p>
-            <ul className="mt-4 space-y-2">
-              {envRows.map((row) => (
-                <li
-                  key={row.tool}
-                  className="flex items-center justify-between rounded-lg border border-[var(--line)] bg-[var(--bg-2)]/40 px-3 py-2.5 text-sm"
-                >
-                  <span className="flex items-center gap-2">
-                    <StatusDot status={row.status} />
-                    {row.tool}
-                  </span>
-                  <span className="text-[var(--muted)]">{row.detail}</span>
+          <div className="rounded-xl border border-[var(--line)] bg-[var(--bg-2)]/55 p-4">
+            <h2 className="text-sm font-medium text-[var(--accent)]">八个 Agent</h2>
+            <ul className="mt-3 space-y-2">
+              {agents.map((a) => (
+                <li key={a.id} className="flex items-center justify-between text-sm">
+                  <span>{ROLE_LABELS[a.role_key] || a.name}</span>
+                  <span className="text-xs text-[var(--muted)]">{statusText(a.status)}</span>
                 </li>
               ))}
             </ul>
           </div>
-        </div>
-      </section>
+        </aside>
 
-      <section id="roadmap" className="relative z-10 mx-auto max-w-6xl px-6 py-8 md:px-8">
-        <h2 className="font-[family-name:var(--font-display)] text-2xl font-semibold">开发路线图</h2>
-        <p className="mt-2 text-sm text-[var(--muted)]">严格分阶段；确认后进入 P1，禁止一次生成全量代码。</p>
-        <ol className="mt-6 grid gap-3 sm:grid-cols-3">
-          {phases.map((p) => (
-            <li
-              key={p.id}
-              className={`rounded-xl border p-4 ${
-                p.state === "done"
-                  ? "border-[var(--ok)]/35 bg-[var(--ok)]/5"
-                  : p.state === "next"
-                    ? "border-[var(--warn)]/40 bg-[var(--warn)]/5"
-                    : "border-[var(--line)] bg-[var(--bg-2)]/35"
-              }`}
-            >
-              <div className="flex items-center justify-between">
-                <span className="font-[family-name:var(--font-display)] text-sm font-semibold">
-                  {p.id}
-                </span>
-                <StatusDot status={p.state} />
+        <div className="space-y-4">
+          {error && (
+            <div className="rounded-lg border border-[var(--danger)]/40 bg-[var(--danger)]/10 px-4 py-3 text-sm text-[var(--danger)]">
+              {error}
+            </div>
+          )}
+
+          <div className="rounded-xl border border-[var(--line)] bg-[var(--bg-2)]/55 p-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="font-[family-name:var(--font-display)] text-xl font-semibold">任务中心</h2>
+                <p className="mt-1 text-sm text-[var(--muted)]">
+                  创建任务后点击「运行流水线」，将按 管理者→规划者→执行→审核→报告 完成（当前为模拟 LLM）。
+                </p>
               </div>
-              <p className="mt-2 text-sm text-[var(--text)]">{p.title}</p>
-              <p className="mt-1 text-xs text-[var(--muted)]">{p.note}</p>
-            </li>
-          ))}
-        </ol>
-      </section>
+              <div className="flex gap-2 text-sm">
+                {(["tasks", "agents", "report"] as const).map((tab) => (
+                  <button
+                    key={tab}
+                    type="button"
+                    onClick={() => setActiveTab(tab)}
+                    className={`rounded-md px-3 py-1.5 ${
+                      activeTab === tab ? "bg-[var(--accent)] text-[#042f2e]" : "border border-[var(--line)]"
+                    }`}
+                  >
+                    {tab === "tasks" ? "任务列表" : tab === "agents" ? "角色说明" : "执行结果"}
+                  </button>
+                ))}
+              </div>
+            </div>
 
-      <section className="relative z-10 mx-auto max-w-6xl px-6 py-8 md:px-8">
-        <h2 className="font-[family-name:var(--font-display)] text-2xl font-semibold">技术风险</h2>
-        <ul className="mt-4 space-y-2">
-          {risks.map((r) => (
-            <li
-              key={r}
-              className="rounded-lg border border-[var(--line)] bg-[var(--bg-2)]/35 px-4 py-3 text-sm text-[var(--muted)]"
-            >
-              <span className="mr-2 text-[var(--warn)]">!</span>
-              {r}
-            </li>
-          ))}
-        </ul>
-      </section>
+            {activeTab === "tasks" && (
+              <div className="mt-5 grid gap-5 lg:grid-cols-2">
+                <form onSubmit={createTask} className="space-y-2">
+                  <input name="title" required placeholder="任务标题" className="field" disabled={!selectedProjectId} />
+                  <textarea
+                    name="goal"
+                    required
+                    rows={4}
+                    placeholder="任务目标（中文）"
+                    className="field resize-y"
+                    disabled={!selectedProjectId}
+                  />
+                  <button type="submit" className="btn-primary" disabled={busy || !selectedProjectId}>
+                    创建任务
+                  </button>
+                </form>
 
-      <section className="relative z-10 mx-auto max-w-6xl px-6 pb-16 pt-4 md:px-8">
-        <div className="rounded-2xl border border-[var(--accent)]/25 bg-gradient-to-br from-[var(--accent)]/10 via-transparent to-[var(--accent-2)]/10 p-6 md:p-8">
-          <h2 className="font-[family-name:var(--font-display)] text-xl font-semibold md:text-2xl">
-            下一步
-          </h2>
-          <p className="mt-3 max-w-2xl text-sm leading-relaxed text-[var(--muted)] md:text-base">
-            若架构与许可证结论无异议，请回复「进入 P1」。P1 将落地 FastAPI、PostgreSQL
-            模型与迁移、组织/项目/任务真实 API，以及 Docker Compose（PostgreSQL）。
-          </p>
-          <p className="mt-4 text-xs text-[var(--muted)]">
-            文档：README · docs/architecture.md · docs/p1-next-tasks.md · docs/license-audit.md
-          </p>
+                <ul className="space-y-2">
+                  {tasks.map((t) => (
+                    <li key={t.id}>
+                      <button
+                        type="button"
+                        onClick={() => openTask(t.id)}
+                        className={`w-full rounded-lg border px-3 py-3 text-left ${
+                          selectedTaskId === t.id
+                            ? "border-[var(--accent)]/50 bg-[var(--accent)]/10"
+                            : "border-[var(--line)] bg-[var(--bg-1)]/60"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-medium">{t.title}</span>
+                          <span className="text-xs text-[var(--muted)]">{statusText(t.status)}</span>
+                        </div>
+                        <p className="mt-1 line-clamp-2 text-xs text-[var(--muted)]">{t.goal}</p>
+                      </button>
+                    </li>
+                  ))}
+                  {tasks.length === 0 && (
+                    <li className="text-sm text-[var(--muted)]">当前项目暂无任务。</li>
+                  )}
+                </ul>
+              </div>
+            )}
+
+            {activeTab === "agents" && (
+              <div className="mt-5 grid gap-3 sm:grid-cols-2">
+                {agents.map((a) => (
+                  <article key={a.id} className="rounded-lg border border-[var(--line)] bg-[var(--bg-1)]/50 p-4">
+                    <h3 className="text-[var(--accent)]">{ROLE_LABELS[a.role_key] || a.name}</h3>
+                    <p className="mt-1 text-xs text-[var(--muted)]">角色键：{a.role_key}</p>
+                    <p className="mt-2 text-sm text-[var(--muted)]">
+                      {a.enabled ? "已启用" : "已停用"} · {statusText(a.status)}
+                    </p>
+                  </article>
+                ))}
+              </div>
+            )}
+
+            {activeTab === "report" && (
+              <div className="mt-5 space-y-4">
+                {selectedTask ? (
+                  <>
+                    <div className="flex flex-wrap items-center gap-3">
+                      <p className="text-sm">
+                        当前任务：<span className="text-[var(--text)]">{selectedTask.title}</span>
+                        <span className="ml-2 text-[var(--muted)]">（{statusText(selectedTask.status)}）</span>
+                      </p>
+                      <button
+                        type="button"
+                        onClick={runSelectedTask}
+                        disabled={busy || selectedTask.status === "RUNNING"}
+                        className="btn-primary"
+                      >
+                        {busy ? "流水线执行中…" : "运行流水线"}
+                      </button>
+                    </div>
+
+                    {selectedTask.error && (
+                      <p className="text-sm text-[var(--danger)]">错误：{selectedTask.error}</p>
+                    )}
+
+                    <div>
+                      <h3 className="text-sm font-medium text-[var(--accent)]">子任务</h3>
+                      <ul className="mt-2 space-y-2">
+                        {subtasks.map((s) => (
+                          <li key={s.id} className="rounded-md border border-[var(--line)] px-3 py-2 text-sm">
+                            <div className="flex justify-between">
+                              <span>{s.name}</span>
+                              <span className="text-[var(--muted)]">{statusText(s.status)}</span>
+                            </div>
+                          </li>
+                        ))}
+                        {subtasks.length === 0 && (
+                          <li className="text-sm text-[var(--muted)]">运行后将显示子任务。</li>
+                        )}
+                      </ul>
+                    </div>
+
+                    {selectedTask.result && (
+                      <div>
+                        <h3 className="text-sm font-medium text-[var(--accent)]">报告预览</h3>
+                        <pre className="mt-2 max-h-80 overflow-auto rounded-lg border border-[var(--line)] bg-[var(--bg-0)] p-3 text-xs leading-relaxed text-[var(--muted)]">
+                          {String(
+                            (selectedTask.result as { report?: { body?: string } })?.report?.body ||
+                              JSON.stringify(selectedTask.result, null, 2),
+                          )}
+                        </pre>
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <p className="text-sm text-[var(--muted)]">请先在任务列表中选择一个任务。</p>
+                )}
+              </div>
+            )}
+          </div>
         </div>
       </section>
-
-      <footer className="relative z-10 border-t border-[var(--line)] py-6 text-center text-xs text-[var(--muted)]">
-        Multi-Agent Enterprise Platform · P0 预览 · 非演示聊天机器人
-      </footer>
     </main>
   );
 }
