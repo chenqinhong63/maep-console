@@ -6,8 +6,8 @@
 
 | 阶段 | 名称 | 目标 | 状态 |
 |------|------|------|------|
-| **P0** | 项目初始化 | 环境、许可证、架构、目录、文档 | **进行中 / 待确认** |
-| **P1** | 后端与数据库 | FastAPI + PostgreSQL + 核心 CRUD API | 未开始 |
+| **P0** | 项目初始化 | 环境、许可证、架构、目录、文档 | **已完成** |
+| **P1** | 后端与数据库 | FastAPI + PostgreSQL + 核心 CRUD API | **已完成 / 待确认进入 P2** |
 | **P2** | 多 Agent 核心 | LangGraph + 注册调度 + 基础任务流 | 未开始 |
 | **P3** | 共享记忆 | Mem0 适配 + 治理能力 | 未开始 |
 | **P4** | 知识库 | RAGFlow 集成 | 未开始 |
@@ -16,7 +16,7 @@
 | **P7** | Web 前端 | 深色科技风管理台（中文优先） | 未开始 |
 | **P8** | 部署 | Docker Compose、备份、部署文档 | 未开始 |
 
-## P0 — 项目初始化（当前）
+## P0 — 项目初始化
 
 - [x] 环境检查（Python / Git / Node / Docker）
 - [x] 五大开源项目版本、依赖、许可证与集成方式
@@ -24,21 +24,23 @@
 - [x] 目录结构
 - [x] README / architecture / roadmap / .env.example
 - [x] 技术风险与 P1 任务清单
-- [ ] **用户确认后进入 P1**
+- [x] **用户确认后进入 P1**
 
-## P1 — 后端和数据库
+## P1 — 后端和数据库（当前已完成）
 
-1. 安装 Python 虚拟环境（推荐 `uv`）与依赖锁定  
-2. SQLAlchemy 模型：`users` / `organizations` / `projects` / `agents` / `agent_configs` / `tasks` / `subtasks` / `agent_runs` / `agent_messages` / `task_artifacts` / `memories` / `approvals` / `audit_logs` / `tool_registry`  
-3. Alembic 初始迁移  
-4. FastAPI 应用骨架：健康检查、配置加载、错误模型  
-5. 用户 / 组织 / 项目 / 任务基础 API（真实 DB，非假数据）  
-6. 基础认证（可先密码 + JWT；密钥来自环境变量）  
-7. 单元测试：模型与 API  
-8. `docker/docker-compose.yml`：至少 PostgreSQL（为本地开发）  
-9. 更新 README 与 API 约定文档  
+1. [x] 安装 Python 虚拟环境（推荐 `uv`）与依赖锁定  
+2. [x] SQLAlchemy 模型：14 张核心表  
+3. [x] Alembic 初始迁移 `0001_initial_schema`  
+4. [x] FastAPI 应用骨架：健康检查、配置加载、CORS  
+5. [x] 用户 / 组织 / 项目 / 任务基础 API（真实 DB）  
+6. [x] 基础认证（密码 + JWT；密钥来自环境变量）  
+7. [x] 单元 / 集成测试：模型与 API  
+8. [x] `docker/docker-compose.yml`：PostgreSQL 16  
+9. [x] 更新 README；注册时种子化 8 Agent；CUD 写 `audit_logs`  
 
-**验收**：Compose 起 PG → 迁移成功 → 创建组织/项目/任务 API 可调用且数据落库。
+**验收**：Compose 起 PG → 迁移成功 → 创建组织/项目/任务 API 可调用且数据落库。  
+
+**暂停**：确认后进入 P2（LangGraph 编排，尚未开工）。
 
 ## P2 — 多 Agent 核心
 

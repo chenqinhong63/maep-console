@@ -1,0 +1,146 @@
+"""Task create / list / status update (no agent execution in P1)."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from backend.api.deps import get_current_user
+from backend.api.middleware import client_ip
+from backend.database.models import Project, Task, User
+from backend.database.session import get_db
+from backend.schemas.task import TaskCreate, TaskOut, TaskUpdate
+from backend.services.audit import write_audit
+
+router = APIRouter(prefix="/tasks", tags=["tasks"])
+
+TERMINAL = {"COMPLETED", "FAILED", "CANCELLED"}
+
+
+@router.get("", response_model=list[TaskOut])
+def list_tasks(
+    project_id: UUID | None = Query(default=None),
+    status_filter: str | None = Query(default=None, alias="status"),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> list[Task]:
+    stmt = select(Task).where(Task.organization_id == user.organization_id)
+    if project_id is not None:
+        stmt = stmt.where(Task.project_id == project_id)
+    if status_filter is not None:
+        stmt = stmt.where(Task.status == status_filter)
+    stmt = stmt.order_by(Task.created_at.desc())
+    return list(db.scalars(stmt).all())
+
+
+@router.post("", response_model=TaskOut, status_code=status.HTTP_201_CREATED)
+def create_task(
+    body: TaskCreate,
+    request: Request,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> Task:
+    project = db.get(Project, body.project_id)
+    if project is None or project.organization_id != user.organization_id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Project not found")
+    task = Task(
+        organization_id=user.organization_id,
+        project_id=project.id,
+        created_by=user.id,
+        title=body.title,
+        goal=body.goal,
+        status="PENDING",
+    )
+    db.add(task)
+    db.flush()
+    write_audit(
+        db,
+        organization_id=user.organization_id,
+        actor_user_id=user.id,
+        action="create",
+        resource_type="task",
+        resource_id=task.id,
+        detail={"title": task.title, "project_id": str(project.id)},
+        ip=client_ip(request),
+    )
+    db.commit()
+    db.refresh(task)
+    return task
+
+
+@router.get("/{task_id}", response_model=TaskOut)
+def get_task(
+    task_id: UUID,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> Task:
+    task = db.get(Task, task_id)
+    if task is None or task.organization_id != user.organization_id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Task not found")
+    return task
+
+
+@router.patch("/{task_id}", response_model=TaskOut)
+def update_task(
+    task_id: UUID,
+    body: TaskUpdate,
+    request: Request,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> Task:
+    task = db.get(Task, task_id)
+    if task is None or task.organization_id != user.organization_id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Task not found")
+
+    data = body.model_dump(exclude_unset=True)
+    new_status = data.get("status")
+    if new_status is not None and new_status != task.status:
+        if new_status == "RUNNING" and task.started_at is None:
+            task.started_at = datetime.now(UTC)
+        if new_status in TERMINAL and task.finished_at is None:
+            task.finished_at = datetime.now(UTC)
+
+    for key, value in data.items():
+        setattr(task, key, value)
+
+    write_audit(
+        db,
+        organization_id=user.organization_id,
+        actor_user_id=user.id,
+        action="update",
+        resource_type="task",
+        resource_id=task.id,
+        detail=data,
+        ip=client_ip(request),
+    )
+    db.commit()
+    db.refresh(task)
+    return task
+
+
+@router.delete("/{task_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_task(
+    task_id: UUID,
+    request: Request,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> None:
+    task = db.get(Task, task_id)
+    if task is None or task.organization_id != user.organization_id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Task not found")
+    write_audit(
+        db,
+        organization_id=user.organization_id,
+        actor_user_id=user.id,
+        action="delete",
+        resource_type="task",
+        resource_id=task.id,
+        detail={"title": task.title},
+        ip=client_ip(request),
+    )
+    db.delete(task)
+    db.commit()
