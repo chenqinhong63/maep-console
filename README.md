@@ -62,6 +62,32 @@ pytest -q
 cd frontend && npm run build
 ```
 
+## 在线预览
+
+公开管理台（Cursor Apps）：https://maep-console.apps.grok.bot  
+（注册后登录即可试用；无外部 API Key 时走本地 Mock。）
+
+## 同步到你的 GitHub
+
+本仓库当前托管在 Cursor Origin（`qinhong-chen/maep-console`）。Cloud Agent **没有** GitHub 写入权限，需要你本机用自己的 GitHub 账号推一次：
+
+1. 打开 https://github.com/new ，新建 **空** 仓库（建议名 `maep-console`，Public；**不要**勾选 README / .gitignore / license）。
+2. 在已克隆本项目的目录执行：
+
+```bash
+chmod +x scripts/mirror-to-github.sh
+./scripts/mirror-to-github.sh https://github.com/<你的用户名>/maep-console.git
+```
+
+或手动：
+
+```bash
+git remote add github https://github.com/<你的用户名>/maep-console.git
+git push -u github main
+```
+
+之后即可在 GitHub 上改代码、开 Issue，并用 Vercel / 本机 Docker 继续部署。
+
 ## 阶段状态
 
 - [x] P0–P7  
