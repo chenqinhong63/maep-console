@@ -2,65 +2,60 @@
 
 企业级多 Agent 协作管理平台：统一调度、共享记忆、企业知识库、复杂工作流、监控评测与企业级治理。
 
-> **当前阶段：P7 Web 管理台**  
-> 深色科技风、中文优先、九大中心路由，对接 FastAPI 真实接口。
+> **当前阶段：P8 部署**  
+> Docker Compose（PostgreSQL + API + Web）、备份/恢复脚本、Windows/Linux 部署文档与生产检查清单。
 
-## 我们在做什么
+## 技术选型
 
-这不是聊天 Demo，而是可扩展的 Agent 基础设施：
-
-| 能力 | 技术选型 |
-|------|----------|
-| 多 Agent 编排 / 状态 / 恢复 | **LangGraph** + PostgreSQL Checkpointer |
-| 长期语义记忆 | **Mem0**（适配器）+ 平台治理表 |
-| 企业知识库 | **RAGFlow**（HTTP / SDK 适配器） |
-| 业务与审计数据 | **PostgreSQL** |
-| 追踪 / 成本 / 评测 | **Langfuse**（OSS） |
-| 审批 / RBAC / 工具网关 | FastAPI + 自建矩阵 |
-| API | **FastAPI** |
-| 管理台 | **React / Next.js**（九大中心） |
-| 部署 | **Docker Compose**（P8） |
-
-## 中文管理台（P7）
-
-| 页面 | 路径 |
+| 能力 | 技术 |
 |------|------|
-| 总览 | `/dashboard` |
-| 智能体 | `/agents` |
-| 任务中心 | `/tasks` |
-| 协作图 | `/collab` |
-| 记忆中心 | `/memory` |
-| 知识库 | `/knowledge` |
-| 工具中心 | `/tools` |
-| 监控评测 | `/monitoring` |
-| 系统设置 | `/settings` |
+| 编排 / Checkpoint | LangGraph + PostgreSQL |
+| 记忆 / 知识 / 观测 | Mem0 · RAGFlow · Langfuse（适配器，可 Mock） |
+| API / 管理台 | FastAPI · Next.js（九大中心） |
+| 部署 | Docker Compose（P8） |
 
-## 如何运行
+## 一键部署（P8）
 
-### 后端
+前置：本机或云主机已安装 **Docker + Compose**（本 Cloud VM 无 Docker，请用 Windows Docker Desktop 或 Linux 主机）。
 
 ```bash
 cp .env.example .env
-uv venv && source .venv/bin/activate
-uv pip install -e ".[dev]"
-docker compose -f docker/docker-compose.yml up -d   # 或本机 PostgreSQL
-alembic upgrade head
-uvicorn backend.api.main:app --host 0.0.0.0 --port 8741
+# 修改 APP_SECRET_KEY、POSTGRES_PASSWORD、CORS_ORIGINS、NEXT_PUBLIC_API_BASE_URL
+
+# Linux
+chmod +x scripts/*.sh docker/entrypoint-api.sh
+./scripts/deploy-linux.sh
+
+# Windows PowerShell
+.\scripts\deploy-windows.ps1
 ```
 
-无 LLM Key 时自动走 **Mock** 编排。
+- 管理台：`http://127.0.0.1:3847/login`  
+- API 文档：`http://127.0.0.1:8741/docs`  
+- 备份：`./scripts/backup-postgres.sh`  
+- 详情：[`docs/deployment.md`](docs/deployment.md) · 清单：[`docs/production-checklist.md`](docs/production-checklist.md)
 
-### 前端
+仅起数据库（本机 `uv` / `npm` 开发）：
 
 ```bash
-cd frontend
-# 设置 NEXT_PUBLIC_API_BASE_URL=http://127.0.0.1:8741
-npm install
-npm run dev -- --port 3847 --hostname 127.0.0.1
-# 打开 http://127.0.0.1:3847/login
+docker compose -f docker/docker-compose.yml --env-file .env up -d postgres
 ```
 
-### 测试
+## 本地开发（无 Compose 全栈）
+
+```bash
+# API
+uv venv && source .venv/bin/activate
+uv pip install -e ".[dev]"
+alembic upgrade head
+uvicorn backend.api.main:app --host 0.0.0.0 --port 8741
+
+# Web
+cd frontend
+NEXT_PUBLIC_API_BASE_URL=http://127.0.0.1:8741 npm run dev -- --port 3847
+```
+
+## 测试
 
 ```bash
 pytest -q
@@ -69,8 +64,7 @@ cd frontend && npm run build
 
 ## 阶段状态
 
-- [x] P0–P6  
-- [x] P7 Web 前端（待确认）  
-- [ ] P8 部署  
+- [x] P0–P7  
+- [x] P8 部署（待你在 Docker 主机验收）  
 
-确认后进入 P8。
+全阶段交付基线已齐备；请按生产检查清单在真实 Docker 环境验收后收尾。

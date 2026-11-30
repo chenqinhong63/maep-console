@@ -63,6 +63,10 @@ redis-data/
 langfuse-data/
 ragflow-data/
 qdrant-data/
+backups/*.sql
+backups/*.sql.gz
+backups/*.dump
+!backups/.gitkeep
 
 # Logs & runtime
 logs/
