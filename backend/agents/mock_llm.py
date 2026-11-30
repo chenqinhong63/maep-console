@@ -81,7 +81,7 @@ def mock_json(role: str, goal: str, locale: str = "zh-CN") -> dict[str, Any]:
                 "title": f"任务报告：{goal}",
                 "body": (
                     f"# 任务报告\n\n## 目标\n{goal}\n\n"
-                    "## 结论\n流水线已按 Manager → Planner → 执行 → Reviewer → Reporter 完成（模拟）。\n"
+                    "## 结论\n流水线已按 管理者 → 规划者 → 执行 → 审核者 → 报告者 完成（模拟）。\n"
                 ),
             },
         }

@@ -117,7 +117,8 @@ export default function HomePage() {
   async function createProject(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!token) return;
-    const fd = new FormData(e.currentTarget);
+    const form = e.currentTarget;
+    const fd = new FormData(form);
     setBusy(true);
     setError(null);
     try {
@@ -127,7 +128,7 @@ export default function HomePage() {
       });
       setProjects((prev) => [project, ...prev]);
       setSelectedProjectId(project.id);
-      e.currentTarget.reset();
+      form.reset();
     } catch (err) {
       setError(err instanceof Error ? err.message : "创建项目失败");
     } finally {
@@ -138,7 +139,8 @@ export default function HomePage() {
   async function createTask(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!token || !selectedProjectId) return;
-    const fd = new FormData(e.currentTarget);
+    const form = e.currentTarget;
+    const fd = new FormData(form);
     setBusy(true);
     setError(null);
     try {
@@ -149,7 +151,7 @@ export default function HomePage() {
       });
       setTasks((prev) => [task, ...prev]);
       setSelectedTaskId(task.id);
-      e.currentTarget.reset();
+      form.reset();
     } catch (err) {
       setError(err instanceof Error ? err.message : "创建任务失败");
     } finally {
@@ -240,7 +242,7 @@ export default function HomePage() {
                 <input
                   name="organization_slug"
                   required
-                  pattern="[a-z0-9-]+"
+                  pattern="[a-z0-9\-]+"
                   placeholder="组织标识（小写字母/数字/短横线）"
                   className="field"
                 />
@@ -327,7 +329,7 @@ export default function HomePage() {
           </div>
 
           <div className="rounded-xl border border-[var(--line)] bg-[var(--bg-2)]/55 p-4">
-            <h2 className="text-sm font-medium text-[var(--accent)]">八个 Agent</h2>
+            <h2 className="text-sm font-medium text-[var(--accent)]">八个智能体</h2>
             <ul className="mt-3 space-y-2">
               {agents.map((a) => (
                 <li key={a.id} className="flex items-center justify-between text-sm">
@@ -351,7 +353,7 @@ export default function HomePage() {
               <div>
                 <h2 className="font-[family-name:var(--font-display)] text-xl font-semibold">任务中心</h2>
                 <p className="mt-1 text-sm text-[var(--muted)]">
-                  创建任务后点击「运行流水线」，将按 管理者→规划者→执行→审核→报告 完成（当前为模拟 LLM）。
+                  创建任务后点击「运行流水线」，将按 管理者→规划者→执行→审核→报告 完成（当前为模拟大模型）。
                 </p>
               </div>
               <div className="flex gap-2 text-sm">
