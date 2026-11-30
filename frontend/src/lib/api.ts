@@ -1,5 +1,9 @@
+import { DEMO_TOKEN, demoHandle, isDemoToken } from "@/lib/demo-store";
+
 const API_BASE =
   process.env.NEXT_PUBLIC_API_BASE_URL?.replace(/\/$/, "") || "http://127.0.0.1:8741";
+
+export { DEMO_TOKEN, isDemoToken };
 
 export type User = {
   id: string;
@@ -194,7 +198,35 @@ function authHeaders(token?: string | null): HeadersInit {
   return headers;
 }
 
+function bearerFrom(init?: RequestInit): string | null {
+  const h = init?.headers;
+  if (!h) return null;
+  const raw =
+    h instanceof Headers
+      ? h.get("Authorization")
+      : Array.isArray(h)
+        ? h.find(([k]) => k.toLowerCase() === "authorization")?.[1]
+        : (h as Record<string, string>).Authorization ||
+          (h as Record<string, string>).authorization;
+  if (!raw) return null;
+  const m = String(raw).match(/^Bearer\s+(.+)$/i);
+  return m?.[1] ?? null;
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const token = bearerFrom(init);
+  if (isDemoToken(token)) {
+    let body: unknown;
+    if (typeof init?.body === "string" && init.body) {
+      try {
+        body = JSON.parse(init.body);
+      } catch {
+        body = undefined;
+      }
+    }
+    return demoHandle<T>(init?.method || "GET", path, body);
+  }
+
   const res = await fetch(`${API_BASE}${path}`, init);
   if (!res.ok) {
     let detail = res.statusText;

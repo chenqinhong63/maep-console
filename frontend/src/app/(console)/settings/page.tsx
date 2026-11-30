@@ -68,8 +68,8 @@ export default function SettingsPage() {
           )}
           <div className="mt-4 rounded-md border border-[var(--line)] bg-[var(--bg-0)] p-3 text-xs text-[var(--muted)]">
             <p className="text-[var(--text)]">环境配置（只读）</p>
-            <p className="mt-2">API 基址：{api.base}</p>
-            <p className="mt-1">模型 / Mem0 / RAGFlow / Langfuse 密钥请写在服务端 `.env`，本页不接收密钥。</p>
+            <p className="mt-2">访问模式：免登录访客演示（内置样例数据）</p>
+            <p className="mt-1">备用 API 基址：{api.base}</p>
           </div>
         </Panel>
 

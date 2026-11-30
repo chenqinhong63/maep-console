@@ -64,15 +64,12 @@ cd frontend && npm run build
 
 ## 在线预览
 
-- **GitHub Pages（静态管理台）**：https://chenqinhong63.github.io/maep-console/  
-  静态文件已推送到 `gh-pages` 分支；`main` 每次推送会由 Actions 自动重建。  
-  **首次启用（只需一次）**：打开  
-  https://github.com/chenqinhong63/maep-console/settings/pages  
-  → Source 选 **Deploy from a branch** → Branch 选 **`gh-pages` / `/ (root)`** → Save。  
-  约 1 分钟后刷新上述站点即可。  
-  完整登录/任务能力需公网 API：在仓库 Variables 里设置 `NEXT_PUBLIC_API_BASE_URL` 后重新部署。
+- **GitHub Pages（静态管理台，免登录）**：https://chenqinhong63.github.io/maep-console/  
+  打开即进入九大中心，使用内置演示数据，无需注册/登录。  
+  静态文件在 `gh-pages`；`main` 推送后由 Actions 自动重建。  
+  **首次启用（只需一次）**：https://github.com/chenqinhong63/maep-console/settings/pages  
+  → Source = **Deploy from a branch** → **`gh-pages` / `/ (root)`** → Save。
 - **Cursor Apps**：https://maep-console.apps.grok.bot  
-  （注册后登录即可试用；无外部 API Key 时走本地 Mock。）
 
 ## 源码仓库
 
